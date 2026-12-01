@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Haru-4B — Full-Duplex Spoken Dialogue Architecture</title>
+<link rel="icon" href="https://mohan-chinnappan-n5.github.io/dfv/img/mc_favIcon.ico"/>
+<style>
+  :root{--bg:#0b0d14;--surface:#13161f;--surface2:#1c2030;--surface3:#242840;--border:#2a2e45;--accent:#e8630a;--accent2:#58a6ff;--accent3:#3fb950;--yellow:#d9a84a;--red:#f87171;--purple:#c084fc;--text:#e2e8f0;--muted:#8892a4;--card-glow:rgba(232,99,10,.08)}
+  [data-theme="light"]{--bg:#f0f2f8;--surface:#ffffff;--surface2:#f4f6fb;--surface3:#eaecf5;--border:#d8dce8;--accent:#c24d00;--accent2:#1a6cc2;--accent3:#1a7a30;--purple:#7c3aed;--text:#1a1e2e;--muted:#5a637a;--card-glow:rgba(232,99,10,.05)}
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:15px;line-height:1.65}
+  header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:58px;position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+  .header-left{display:flex;align-items:center;gap:.75rem}
+  .logo-mark{width:32px;height:32px;background:linear-gradient(135deg,var(--purple),var(--accent2));border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;font-weight:900;color:#fff}
+  .logo-text{font-size:1.05rem;font-weight:700;color:var(--text)}.logo-text span{color:var(--purple)}
+  .logo-sub{font-size:.72rem;color:var(--muted);margin-top:1px}
+  .header-right{display:flex;align-items:center;gap:.75rem}
+  .pill{display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .7rem;background:var(--surface2);border:1px solid var(--border);border-radius:20px;font-size:.72rem;color:var(--muted);white-space:nowrap}
+  .pill .dot{width:6px;height:6px;border-radius:50%;background:var(--accent3)}
+  .theme-toggle{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:.3rem .7rem;font-size:.78rem;cursor:pointer;transition:background .15s;font-family:inherit}
+  .theme-toggle:hover{background:var(--border)}
+
+  /* Hero */
+  .hero{background:linear-gradient(160deg,#0d0618 0%,#0b0d14 50%,#080f18 100%);border-bottom:1px solid var(--border);padding:3.5rem 2rem 3rem;text-align:center;position:relative;overflow:hidden}
+  [data-theme="light"] .hero{background:linear-gradient(160deg,#f8f4ff 0%,#f0f2f8 50%,#eef5ff 100%)}
+  .hero-glow{position:absolute;width:600px;height:600px;background:radial-gradient(circle,rgba(192,132,252,.12) 0%,transparent 65%);top:-200px;left:50%;transform:translateX(-50%);pointer-events:none}
+  .hero h1{font-size:2.6rem;font-weight:900;letter-spacing:-.03em;line-height:1.1;position:relative}
+  .hero h1 .hl{color:var(--purple)}.hero h1 .hl2{color:var(--accent2)}.hero h1 .hl3{color:var(--accent3)}
+  .hero-tagline{font-size:1rem;color:var(--muted);margin-top:.8rem;max-width:620px;margin-left:auto;margin-right:auto;position:relative}
+  .hero-badges{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-top:1.3rem;position:relative}
+  .badge{padding:.28rem .75rem;border-radius:20px;font-size:.72rem;font-weight:600;letter-spacing:.03em;text-transform:uppercase;border:1px solid}
+  .b-orange{color:var(--accent);border-color:rgba(232,99,10,.35);background:rgba(232,99,10,.1)}
+  .b-blue{color:var(--accent2);border-color:rgba(88,166,255,.35);background:rgba(88,166,255,.1)}
+  .b-green{color:var(--accent3);border-color:rgba(63,185,80,.35);background:rgba(63,185,80,.1)}
+  .b-yellow{color:var(--yellow);border-color:rgba(217,168,74,.35);background:rgba(217,168,74,.1)}
+  .b-purple{color:var(--purple);border-color:rgba(192,132,252,.35);background:rgba(192,132,252,.1)}
+
+  /* Layout */
+  main{max-width:960px;margin:0 auto;padding:3rem 2rem}
+  .back-link{display:inline-flex;align-items:center;gap:.4rem;color:var(--accent2);text-decoration:none;font-size:.85rem;margin-bottom:2rem;margin-right:1.5rem}
+  .back-link:hover{text-decoration:underline}
+  .section-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.6rem}
+  .section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+  /* Cards */
+  .card-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;margin-bottom:2rem}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.3rem 1.4rem}
+  .card-title{font-size:.95rem;font-weight:700;margin-bottom:.5rem;display:flex;align-items:center;gap:.5rem}
+  .card-desc{font-size:.85rem;color:var(--muted);line-height:1.6}
+  .card-icon{font-size:1.4rem;margin-bottom:.6rem}
+
+  /* Tables */
+  .cmd-table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;font-size:.85rem;margin-bottom:2rem}
+  .cmd-table thead tr{background:var(--surface2)}
+  .cmd-table th{padding:.55rem 1rem;text-align:left;font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:700;border-bottom:1px solid var(--border)}
+  .cmd-table td{padding:.65rem 1rem;border-bottom:1px solid var(--border);vertical-align:top;font-size:.84rem}
+  .cmd-table tbody tr:last-child td{border-bottom:none}
+  .cmd-table tbody tr:hover{background:var(--surface2)}
+
+  /* Info boxes */
+  .info-box{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent3);border-radius:8px;padding:1rem 1.2rem;margin-bottom:1.5rem;font-size:.88rem;line-height:1.65}
+  .info-box strong{color:var(--accent3)}
+  .warn-box{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:1rem 1.2rem;margin-bottom:1.5rem;font-size:.88rem;line-height:1.65}
+  .warn-box strong{color:var(--accent)}
+  .purple-box{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--purple);border-radius:8px;padding:1rem 1.2rem;margin-bottom:1.5rem;font-size:.88rem;line-height:1.65}
+  .purple-box strong{color:var(--purple)}
+
+  /* Code */
+  pre{background:#060810;border:1px solid var(--border);border-radius:7px;padding:1rem 1.2rem;overflow-x:auto;font-family:'JetBrains Mono','Fira Code',monospace;font-size:.8rem;line-height:1.75;margin-bottom:1.5rem}
+  [data-theme="light"] pre{background:#f1f5f9}
+  .c{color:#4a5568;font-style:italic}.k{color:var(--accent)}.s{color:var(--accent3)}.o{color:var(--yellow)}.p{color:var(--purple)}.t{color:var(--accent2)}
+
+  code{font-family:'JetBrains Mono','Fira Code',monospace;color:var(--accent);font-size:.85em}
+  .tag{display:inline-block;padding:.15rem .5rem;border-radius:4px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .tag-new{background:rgba(63,185,80,.15);color:var(--accent3);border:1px solid rgba(63,185,80,.3)}
+  .tag-novel{background:rgba(192,132,252,.15);color:var(--purple);border:1px solid rgba(192,132,252,.3)}
+  .tag-custom{background:rgba(217,168,74,.15);color:var(--yellow);border:1px solid rgba(217,168,74,.3)}
+  .tag-high{background:rgba(232,99,10,.15);color:var(--accent);border:1px solid rgba(232,99,10,.3)}
+  .tag-med{background:rgba(88,166,255,.15);color:var(--accent2);border:1px solid rgba(88,166,255,.3)}
+
+  /* Architecture diagram */
+  .arch-wrap{background:#060810;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:2rem}
+  [data-theme="light"] .arch-wrap{background:#f1f5f9}
+
+  /* LOE row colours */
+  .loe-hard{background:rgba(232,99,10,.05)}
+  .loe-med{background:rgba(88,166,255,.04)}
+  .loe-low{background:rgba(63,185,80,.04)}
+
+  footer{border-top:1px solid var(--border);padding:1.5rem 2rem;text-align:center;font-size:.78rem;color:var(--muted);background:var(--surface)}
+  footer a{color:var(--accent);text-decoration:none}
+  footer a:hover{text-decoration:underline}
+  @media(max-width:700px){.hero h1{font-size:1.9rem}.card-grid{grid-template-columns:1fr}main{padding:2rem 1.25rem}}
+</style>
+</head>
+<body data-theme="dark">
+
+<header>
+  <div class="header-left">
+    <div class="logo-mark">🎙</div>
+    <div>
+      <div class="logo-text"><span>Haru</span>-4B</div>
+      <div class="logo-sub">Full-Duplex Spoken Dialogue · higurashi-ai · Apache 2.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="pill"><span class="dot"></span>4B text · 5B total · BF16 · 24 kHz</span>
+    <button class="theme-toggle" onclick="toggleTheme()">☀ / ☾</button>
+  </div>
+</header>
+
+<!-- ── HERO ── -->
+<div class="hero">
+  <div class="hero-glow"></div>
+  <h1><span class="hl">Haru</span>-4B — <span class="hl2">Full-Duplex</span><br>Spoken Dialogue</h1>
+  <p class="hero-tagline">
+    One LM position = one <strong>133 ms frame</strong>. The model listens and speaks simultaneously —
+    no turn-taking, no VAD pause, just continuous audio in and audio out at 24 kHz.
+    Qwen3.5 text backbone + custom VibeVoice codec + MeanFlow TTS head, all in one <strong>5B-parameter</strong> model.
+  </p>
+  <div class="hero-badges">
+    <span class="badge b-purple">Qwen3.5 backbone</span>
+    <span class="badge b-yellow">Gated DeltaNet (novel)</span>
+    <span class="badge b-blue">VibeVoice codec (custom)</span>
+    <span class="badge b-green">MeanFlow TTS head</span>
+    <span class="badge b-orange">133 ms frame latency</span>
+    <span class="badge b-green">MLX · Metal · Apple Silicon</span>
+    <span class="badge b-blue">9 languages</span>
+    <span class="badge b-orange">Apache 2.0</span>
+  </div>
+</div>
+
+<main>
+  <a class="back-link" href="rllm-portal.html">← rllm Portal</a>
+
+  <!-- ── WHAT IS HARU ── -->
+  <div class="section-label">What is Haru?</div>
+
+  <div class="info-box">
+    <strong>Key insight:</strong> Most spoken AI models are pipeline systems — ASR → LLM → TTS, with 400–800 ms of pipeline latency and no overlap between listening and speaking. Haru collapses this into a single autoregressive model where every 133 ms frame simultaneously encodes incoming user audio, runs the transformer, and decodes output audio. The only structural latency is <strong>one frame = 133 ms</strong>.
+  </div>
+
+  <div class="card-grid">
+    <div class="card">
+      <div class="card-icon">🔄</div>
+      <div class="card-title">Full-Duplex Loop <span class="tag tag-novel">Novel</span></div>
+      <div class="card-desc">Model and user speak simultaneously. Each LM position processes <strong>three summed streams</strong>: the model's text token, the model's last audio latent, and the user's current audio latent. No turn-taking protocol needed.</div>
+    </div>
+    <div class="card">
+      <div class="card-icon">🧠</div>
+      <div class="card-title">Qwen3.5 Backbone</div>
+      <div class="card-desc">32 transformer layers in a <code>[GDN, GDN, GDN, Attn] × 8</code> pattern. 2560-dim hidden, 248K vocab, SwiGLU MLP, GQA (16Q / 4KV), partial RoPE (25% of head dims). Tied input/output embedding.</div>
+    </div>
+    <div class="card">
+      <div class="card-icon">🌊</div>
+      <div class="card-title">VibeVoice Codec <span class="tag tag-custom">Custom</span></div>
+      <div class="card-desc">Proprietary causal conv codec — <strong>not</strong> EnCodec, Mimi, or DAC. Encodes 3200 samples (133 ms @ 24 kHz) into a <strong>64-dim continuous latent</strong>. No VQ, no codebook — just a continuous latent space.</div>
+    </div>
+    <div class="card">
+      <div class="card-icon">✨</div>
+      <div class="card-title">MeanFlow TTS Head</div>
+      <div class="card-desc">Flow-matching TTS in <strong>one Euler step</strong> (not a DDPM loop). A small 4-layer AdaLN MLP predicts mean velocity from the LM hidden state. Guidance scale is an input embedding — no double-forward CFG pass needed.</div>
+    </div>
+  </div>
+
+  <!-- ── ARCHITECTURE DIAGRAM ── -->
+  <div class="section-label">Architecture — One Frame (133 ms)</div>
+
+  <div class="arch-wrap">
+    <svg viewBox="0 0 920 420" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block">
+      <defs>
+        <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#8892a4"/>
+        </marker>
+        <marker id="arr-g" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#3fb950"/>
+        </marker>
+        <marker id="arr-b" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#58a6ff"/>
+        </marker>
+        <marker id="arr-p" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#c084fc"/>
+        </marker>
+        <marker id="arr-o" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#e8630a"/>
+        </marker>
+      </defs>
+
+      <!-- Background sections -->
+      <rect x="10" y="10" width="900" height="400" rx="10" fill="#060810"/>
+
+      <!-- Input side -->
+      <rect x="30" y="40" width="130" height="52" rx="8" fill="#0d1520" stroke="#58a6ff" stroke-width="1.5"/>
+      <text x="95" y="62" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#58a6ff">User Audio</text>
+      <text x="95" y="78" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#8892a4">3200 samples · 24 kHz</text>
+
+      <rect x="30" y="120" width="130" height="52" rx="8" fill="#0d1520" stroke="#58a6ff" stroke-width="1.5"/>
+      <text x="95" y="142" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#58a6ff">Model Audio</text>
+      <text x="95" y="158" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#8892a4">prev frame latent</text>
+
+      <rect x="30" y="200" width="130" height="52" rx="8" fill="#0d1520" stroke="#8892a4" stroke-width="1"/>
+      <text x="95" y="222" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="700" fill="#c9d1d9">Text Token</text>
+      <text x="95" y="238" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#8892a4">prev frame token</text>
+
+      <!-- Codec encoder -->
+      <rect x="210" y="30" width="120" height="72" rx="8" fill="#12100a" stroke="#d9a84a" stroke-width="1.5"/>
+      <text x="270" y="58" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#d9a84a">VibeVoice</text>
+      <text x="270" y="72" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#d9a84a">Encoder</text>
+      <text x="270" y="88" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">[T,1] → [1,1,64]</text>
+
+      <!-- Audio projectors -->
+      <rect x="390" y="30" width="120" height="52" rx="8" fill="#0d1118" stroke="#58a6ff" stroke-width="1"/>
+      <text x="450" y="52" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#58a6ff">AudioProjector</text>
+      <text x="450" y="68" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">fc1→RMSNorm→fc2</text>
+
+      <rect x="390" y="110" width="120" height="52" rx="8" fill="#0d1118" stroke="#58a6ff" stroke-width="1"/>
+      <text x="450" y="132" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#58a6ff">AudioProjector</text>
+      <text x="450" y="148" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">fc1→RMSNorm→fc2</text>
+
+      <rect x="390" y="190" width="120" height="52" rx="8" fill="#0d1118" stroke="#8892a4" stroke-width="1"/>
+      <text x="450" y="212" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#c9d1d9">embed_tokens</text>
+      <text x="450" y="228" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">[B,T] → [B,T,2560]</text>
+
+      <!-- Sum node -->
+      <circle cx="572" cy="175" r="22" fill="#0d0618" stroke="#c084fc" stroke-width="2"/>
+      <text x="572" y="180" text-anchor="middle" font-family="sans-serif" font-size="18" font-weight="900" fill="#c084fc">+</text>
+      <text x="572" y="212" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">[B,T,H=2560]</text>
+
+      <!-- Backbone -->
+      <rect x="630" y="90" width="130" height="170" rx="10" fill="#0a0618" stroke="#c084fc" stroke-width="2"/>
+      <text x="695" y="118" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#c084fc">Qwen3.5</text>
+      <text x="695" y="132" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#c084fc">Backbone</text>
+      <text x="695" y="150" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">32 layers</text>
+      <text x="695" y="164" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">3×GDN + 1×Attn</text>
+      <rect x="645" y="172" width="100" height="22" rx="5" fill="#1a1230" stroke="#d9a84a" stroke-width="1"/>
+      <text x="695" y="186" text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="#d9a84a">GatedDeltaNet ×24</text>
+      <rect x="645" y="200" width="100" height="22" rx="5" fill="#0d1520" stroke="#58a6ff" stroke-width="1"/>
+      <text x="695" y="214" text-anchor="middle" font-family="sans-serif" font-size="8" font-weight="700" fill="#58a6ff">Full GQA Attn ×8</text>
+      <text x="695" y="234" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">→ hidden [B,1,2560]</text>
+
+      <!-- Output: logits -->
+      <rect x="800" y="60" width="100" height="52" rx="8" fill="#0a1200" stroke="#3fb950" stroke-width="1.5"/>
+      <text x="850" y="82" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#3fb950">Text logits</text>
+      <text x="850" y="97" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">[B,248320]</text>
+      <text x="850" y="109" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">→ sample token</text>
+
+      <!-- Output: MeanFlow head -->
+      <rect x="800" y="145" width="100" height="62" rx="8" fill="#0a0618" stroke="#c084fc" stroke-width="1.5"/>
+      <text x="850" y="167" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#c084fc">MeanFlow</text>
+      <text x="850" y="181" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#c084fc">Head</text>
+      <text x="850" y="197" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">1 Euler step</text>
+      <text x="850" y="209" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">→ latent [B,64]</text>
+
+      <!-- Codec decoder -->
+      <rect x="800" y="240" width="100" height="62" rx="8" fill="#12100a" stroke="#d9a84a" stroke-width="1.5"/>
+      <text x="850" y="262" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#d9a84a">VibeVoice</text>
+      <text x="850" y="276" text-anchor="middle" font-family="sans-serif" font-size="10" font-weight="700" fill="#d9a84a">Decoder</text>
+      <text x="850" y="292" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">[1,64]→[3200]</text>
+      <text x="850" y="304" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#8892a4">→ play audio</text>
+
+      <!-- Legend -->
+      <rect x="30" y="300" width="200" height="90" rx="6" fill="none" stroke="#2a2e45" stroke-width="1"/>
+      <text x="43" y="318" font-family="sans-serif" font-size="9" font-weight="700" fill="#8892a4">LEGEND</text>
+      <line x1="43" y1="330" x2="65" y2="330" stroke="#d9a84a" stroke-width="2"/>
+      <text x="70" y="334" font-family="sans-serif" font-size="8" fill="#c9d1d9">VibeVoice Codec (custom)</text>
+      <line x1="43" y1="348" x2="65" y2="348" stroke="#c084fc" stroke-width="2"/>
+      <text x="70" y="352" font-family="sans-serif" font-size="8" fill="#c9d1d9">Qwen3.5 Backbone</text>
+      <line x1="43" y1="366" x2="65" y2="366" stroke="#d9a84a" stroke-width="2" stroke-dasharray="4,2"/>
+      <text x="70" y="370" font-family="sans-serif" font-size="8" fill="#c9d1d9">GatedDeltaNet (novel)</text>
+      <line x1="43" y1="384" x2="65" y2="384" stroke="#3fb950" stroke-width="2"/>
+      <text x="70" y="388" font-family="sans-serif" font-size="8" fill="#c9d1d9">Output streams</text>
+
+      <!-- Frame label -->
+      <text x="460" y="380" text-anchor="middle" font-family="sans-serif" font-size="9" fill="#8892a4">↑  One frame = 133 ms · 3200 samples · 1 LM position  ↑</text>
+      <text x="460" y="396" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#4a5568">The model is always one frame ahead: it predicts frame t+1 while the user speaks frame t</text>
+
+      <!-- Arrows: user audio → codec encoder -->
+      <line x1="160" y1="66" x2="208" y2="66" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr-b)"/>
+      <!-- codec encoder → audio projector -->
+      <line x1="330" y1="66" x2="388" y2="56" stroke="#d9a84a" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- model audio → audio projector -->
+      <line x1="160" y1="146" x2="388" y2="136" stroke="#8892a4" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- text token → embed -->
+      <line x1="160" y1="226" x2="388" y2="216" stroke="#8892a4" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- projectors → sum -->
+      <line x1="510" y1="56" x2="554" y2="162" stroke="#8892a4" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="510" y1="136" x2="556" y2="168" stroke="#8892a4" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="510" y1="216" x2="554" y2="180" stroke="#8892a4" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- sum → backbone -->
+      <line x1="594" y1="175" x2="628" y2="175" stroke="#c084fc" stroke-width="2" marker-end="url(#arr-p)"/>
+      <!-- backbone → logits -->
+      <line x1="760" y1="130" x2="798" y2="96" stroke="#3fb950" stroke-width="1.5" marker-end="url(#arr-g)"/>
+      <!-- backbone → meanflow -->
+      <line x1="760" y1="176" x2="798" y2="176" stroke="#c084fc" stroke-width="1.5" marker-end="url(#arr-p)"/>
+      <!-- meanflow → decoder -->
+      <line x1="850" y1="207" x2="850" y2="238" stroke="#d9a84a" stroke-width="1.5" marker-end="url(#arr)"/>
+      <!-- decoder loops back as model audio (dashed) -->
+      <path d="M 800 271 Q 760 350 300 350 Q 95 350 95 174" fill="none" stroke="#8892a4" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#arr)"/>
+    </svg>
+  </div>
+
+  <!-- ── THE FOUR SUBSYSTEMS ── -->
+  <div class="section-label">The Four Subsystems</div>
+
+  <!-- 1. Gated DeltaNet -->
+  <div style="margin-bottom:2rem">
+    <div class="card-title" style="font-size:1rem;margin-bottom:.75rem">
+      1 · Gated DeltaNet (GDN) — the novel attention <span class="tag tag-novel" style="margin-left:.4rem">Novel</span>
+    </div>
+    <div class="purple-box">
+      <strong>What it is:</strong> A fast-weight recurrence (not softmax attention). Each layer maintains a
+      <strong>fixed-size state matrix</strong> <code>[B, Hv, Dv, Dk]</code> regardless of sequence length.
+      3 of every 4 transformer layers are GDN; only the 4th is standard GQA attention.
+    </div>
+    <p style="font-size:.88rem;color:var(--muted);margin-bottom:.9rem">The delta rule update at each position:</p>
+    <pre><span class="c"># Decay, then write the residual, then read</span>
+<span class="s">S</span> = <span class="o">g</span> · <span class="s">S</span>                             <span class="c"># exponential decay (per-head, float32)</span>
+<span class="s">S</span> = <span class="s">S</span> + <span class="o">β</span> · (<span class="t">v</span> − <span class="s">S</span>·<span class="t">k</span>) · <span class="t">k</span>ᵀ          <span class="c"># write: beta controls strength</span>
+<span class="t">y</span> = <span class="s">S</span> · <span class="t">q</span>                             <span class="c"># read: unit-normalised q and k (no softmax)</span>
+
+<span class="c"># State shape: [B, Hv=32, Dv=80, Dk=16] float32 — constant memory</span>
+<span class="c"># On Apple GPU: custom Metal kernel with SIMD group reduction</span>
+<span class="c"># Fallback: sequential loop over T (Python / array ops)</span></pre>
+
+    <table class="cmd-table">
+      <thead><tr><th>Parameter</th><th>Value</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td><code>value_heads (Hv)</code></td><td>32</td><td>GDN value heads</td></tr>
+        <tr><td><code>key_heads (Hk)</code></td><td>16</td><td>GDN key heads (each serves 2 value heads)</td></tr>
+        <tr><td><code>key_head_dim (Dk)</code></td><td>16</td><td>Key dimension per head</td></tr>
+        <tr><td><code>value_head_dim (Dv)</code></td><td>80</td><td>Value dimension per head</td></tr>
+        <tr><td><code>conv_kernel</code></td><td>4</td><td>Short causal conv1d over (q,k,v) slice</td></tr>
+        <tr><td><code>state size</code></td><td>32×80×16 × 4 bytes</td><td>≈ 160 KB per layer per batch</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 2. Full GQA Attention -->
+  <div style="margin-bottom:2rem">
+    <div class="card-title" style="font-size:1rem;margin-bottom:.75rem">2 · Full GQA Attention (every 4th layer)</div>
+    <div class="info-box">
+      Standard grouped-query attention with a few non-standard details:
+      <ul style="margin-top:.5rem;margin-left:1.2rem;line-height:2">
+        <li><strong>Partial RoPE</strong> — only 25% of head dims get rotary encoding (<code>rope_theta = 10M</code>)</li>
+        <li><strong>Output gate</strong> — final projection is <code>o = proj(attended · sigmoid(gate))</code></li>
+        <li><strong>RMSNorm on Q and K</strong> before attention (Qwen3-style)</li>
+        <li><strong>GQA</strong>: 16 query heads, 4 KV heads, <code>head_dim = 160</code></li>
+        <li>KVCache grows in blocks of 256 positions</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 3. VibeVoice Codec -->
+  <div style="margin-bottom:2rem">
+    <div class="card-title" style="font-size:1rem;margin-bottom:.75rem">
+      3 · VibeVoice Codec <span class="tag tag-custom" style="margin-left:.4rem">Custom · Not EnCodec/Mimi</span>
+    </div>
+    <div class="warn-box">
+      <strong>Proprietary:</strong> VibeVoice is not based on any public codec. It uses <em>continuous latents</em>
+      (no VQ, no codebook) — the latent space is real-valued 64-dim. This simplifies the pipeline
+      (no discrete token interleaving) but means the codec cannot be replaced with an off-the-shelf one.
+    </div>
+    <pre><span class="c"># Encoder: causal conv stack with downsampling</span>
+<span class="c"># Strides: (8, 5, 5, 4, 2, 2)  →  product = 3200 samples per frame</span>
+<span class="t">audio</span>  <span class="k">[T, 1]</span>  →  stem  →  <span class="o">Block×N</span>  →  down×1  →  ... →  head  →  latent <span class="k">[T/3200, 64]</span>
+
+<span class="c"># Decoder: reverse (transposed conv, same blocks)</span>
+<span class="t">latent</span> <span class="k">[T/3200, 64]</span>  →  stem  →  <span class="o">Block×N</span>  →  up×1  →  ... →  head  →  audio <span class="k">[T, 1]</span>
+
+<span class="c"># Each Block = depthwise 7-tap conv + SwiGLU FFN + residual scale</span>
+<span class="c"># State is explicit: left-padding context per CausalConv1d layer</span>
+<span class="c"># On Apple GPU: custom Metal kernel for the depthwise mixer</span></pre>
+
+    <table class="cmd-table">
+      <thead><tr><th>Property</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>Sample rate</td><td>24,000 Hz</td></tr>
+        <tr><td>Frame size</td><td>3,200 samples = 133 ms</td></tr>
+        <tr><td>Latent dimension</td><td>64 (continuous, float32)</td></tr>
+        <tr><td>Frame rate</td><td>7.5 Hz</td></tr>
+        <tr><td>Downsampling strides</td><td>(8, 5, 5, 4, 2, 2) — product 3200</td></tr>
+        <tr><td>Base channels</td><td>32</td></tr>
+        <tr><td>Streaming</td><td>Two-stage encoder: <code>front</code> pre-runs as audio arrives, <code>back</code> completes the frame</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 4. MeanFlow Head -->
+  <div style="margin-bottom:2rem">
+    <div class="card-title" style="font-size:1rem;margin-bottom:.75rem">4 · MeanFlow TTS Head — one-step flow matching</div>
+    <div class="info-box">
+      <strong>One Euler step</strong> at inference (<code>num_steps=1</code>). No DDPM loop — the head is a single
+      MLP forward pass conditioned on the LM hidden state. The guidance scale ω is embedded as a sinusoidal
+      input, so a single forward pass produces classifier-free guidance without running twice.
+    </div>
+    <pre><span class="c"># Conditioning: 4 scalar embeddings summed (sinusoidal → 2-layer MLP)</span>
+<span class="t">c</span> = cond_proj(<span class="s">hidden</span>) + t_embed(<span class="o">t=0</span>) + dt_embed + h_embed(<span class="o">h=1</span>) + omega_embed(<span class="o">ω</span>)
+
+<span class="c"># 4 HeadLayers: AdaLN modulation (shift, scale, gate from ada(c)) + SwiGLU FFN</span>
+<span class="k">for</span> layer <span class="k">in</span> layers:
+    h = layer(<span class="s">hidden_in</span>, silu(c))      <span class="c"># DiT-style adaptive norm</span>
+
+<span class="c"># One Euler step</span>
+<span class="t">z</span> = noise                              <span class="c"># [B, 64] Gaussian</span>
+<span class="t">z</span> = <span class="t">z</span> + h · velocity(<span class="t">z</span>, <span class="t">c</span>)           <span class="c"># h = 1/num_steps = 1.0</span>
+
+<span class="c"># Config: hidden_size=2560, latent_dim=64, num_layers=4, guidance_scale=1.5</span></pre>
+  </div>
+
+  <!-- ── THE INFERENCE LOOP ── -->
+  <div class="section-label">The DuplexSession Inference Loop</div>
+
+  <pre><span class="c"># Setup (once)</span>
+session = DuplexSession(model, system_prompt=<span class="s">"..."</span>, reference=voice_clip_pcm)
+frame0  = session.start()          <span class="c"># prefill prompt → emit frame 0</span>
+play(frame0.audio)                  <span class="c"># [3200] float32 PCM</span>
+
+<span class="c"># Live loop (133 ms per iteration)</span>
+<span class="k">while</span> True:
+    user_pcm = mic.read(<span class="o">3200</span>)       <span class="c"># capture one frame from mic</span>
+    frame    = session.step(user_pcm) <span class="c"># full pipeline in one call</span>
+    play(frame.audio)                 <span class="c"># [3200] decoded PCM</span>
+    <span class="k">if</span> frame.text:
+        print(frame.text)             <span class="c"># streaming text transcript</span>
+
+<span class="c"># Inside step():</span>
+<span class="c">#  1. codec.encode(user_pcm)          → user_latent  [1,1,64]</span>
+<span class="c">#  2. model.embed(token, m_lat, u_lat) → embeddings   [1,1,2560]</span>
+<span class="c">#  3. model(embeddings, cache)         → hidden        [1,1,2560]</span>
+<span class="c">#  4. model.logits(hidden) → sample    → next token    int</span>
+<span class="c">#  5. head.sample(hidden, noise)       → norm_latent   [1,64]</span>
+<span class="c">#  6. codec.decode(latent)             → audio         [3200]</span></pre>
+
+  <!-- ── LOE FOR RLLM ── -->
+  <div class="section-label">Level of Effort — rllm Integration</div>
+
+  <div class="warn-box">
+    <strong>Context:</strong> rllm currently supports GPT-2, Llama 3, and Mistral architectures. Haru requires
+    three new components never before implemented in rllm: GatedDeltaNet, VibeVoice codec, and MeanFlow head.
+    The <code>haru_mlx</code> package already has two custom Metal kernels that map directly to Rust + MSL.
+  </div>
+
+  <table class="cmd-table">
+    <thead><tr><th>Phase</th><th>What to build</th><th>LOE</th><th>Key blockers</th></tr></thead>
+    <tbody>
+      <tr class="loe-low">
+        <td><strong>Now</strong></td>
+        <td>Download &amp; inspect weights<br><code style="font-size:.78em">rllm model download higurashi-ai/Haru-4B</code><br><code style="font-size:.78em">rllm convert inspect --model model.safetensors</code><br><code style="font-size:.78em">rllm quant int8 --model model.safetensors --output haru-int8.safetensors</code></td>
+        <td><span class="tag tag-new">Zero</span></td>
+        <td>None — works today</td>
+      </tr>
+      <tr class="loe-med">
+        <td><strong>Phase N</strong><br><code>rllm-haru</code> crate</td>
+        <td>Text backbone only: Qwen3.5 layer loader, GatedDeltaNet sequential scan, full GQA with partial RoPE, output gate, 1+w RMSNorm, Qwen tokenizer (248K vocab), text generation from text input</td>
+        <td><span class="tag tag-med">Medium-High<br>~1.5 wks</span></td>
+        <td>GDN recurrence (no existing Rust impl); partial RoPE (25% factor); output-gated attention; large vocab 248,320</td>
+      </tr>
+      <tr class="loe-med">
+        <td><strong>Phase N+1</strong></td>
+        <td>VibeVoice codec: CausalConv1d with explicit state, transposed conv overlap-add, Block (depthwise mixer + SwiGLU), two-stage streaming encoder, Metal kernel for depthwise mixer</td>
+        <td><span class="tag tag-med">Medium<br>~1 wk</span></td>
+        <td>Explicit causal state threading through each layer; Metal kernel for depthwise 7-tap conv</td>
+      </tr>
+      <tr class="loe-med">
+        <td><strong>Phase N+2</strong></td>
+        <td>MeanFlow head: 4-layer AdaLN MLP, sinusoidal scalar embeddings, one-step Euler sampler, guidance embedding, pre-compiled sampler per (steps, guidance) pair</td>
+        <td><span class="tag tag-med">Low-Medium<br>~3–4 days</span></td>
+        <td>AdaLN modulation (DiT-style); compiled sampler cache</td>
+      </tr>
+      <tr class="loe-hard">
+        <td><strong>Phase N+3</strong></td>
+        <td>DuplexSession: real-time 24 kHz audio I/O (CoreAudio on macOS), frame-by-frame state management, pipelined encoder front/back, DRY repetition penalty, StreamDetokenizer</td>
+        <td><span class="tag tag-high">High<br>~1–2 wks</span></td>
+        <td>Real-time audio I/O in Rust (CoreAudio / cpal); frame-exact timing; thread-safety for MLX GPU stream</td>
+      </tr>
+      <tr class="loe-hard">
+        <td><strong>Full end-to-end</strong></td>
+        <td>All phases above integrated: <code>rllm haru serve</code> + WebSocket/WebRTC endpoint, voice reference support, character card system, 9-language support</td>
+        <td><span class="tag tag-high">Very High<br>~5–6 wks</span></td>
+        <td>All of the above; audio latency budget (133 ms target); client-side audio (Opus/WebRTC)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ── METAL ALIGNMENT ── -->
+  <div class="section-label">Apple Silicon Alignment</div>
+
+  <div class="info-box">
+    <strong>Native Metal path:</strong> The <code>haru_mlx</code> package already ships two custom Metal kernels
+    as inline C source strings — <code>gated_delta_rule</code> (GDN recurrence) and
+    <code>causal_depthwise_mixer</code> (codec block). These are almost directly portable to
+    Rust + Metal Shading Language, since the kernel logic is fully written out and annotated.
+    rllm's Metal-first macOS positioning makes this a natural fit.
+  </div>
+
+  <table class="cmd-table">
+    <thead><tr><th>Kernel</th><th>Purpose</th><th>Strategy in Rust</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>gated_delta_rule</code></td>
+        <td>GDN recurrence: SIMD-group reduction over Dk dimension, one thread per (batch×value_head, Dv) pair</td>
+        <td>Port Metal Shading Language source from <code>gated_delta.py</code> → <code>gated_delta.metal</code>; call via <code>metal</code> crate</td>
+      </tr>
+      <tr>
+        <td><code>causal_depthwise_mixer</code></td>
+        <td>7-tap depthwise conv + bias + layer scale + residual, also carries next state</td>
+        <td>Port from <code>vibevoice_codec.py</code> → <code>codec_mixer.metal</code>; CPU fallback is a simple loop</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ── KEY FILES ── -->
+  <div class="section-label">Repository Layout</div>
+
+  <table class="cmd-table">
+    <thead><tr><th>Path</th><th>What it contains</th></tr></thead>
+    <tbody>
+      <tr><td><code>haru_mlx/haru_mlx/models/haru.py</code></td><td><code>HaruModel</code> — top-level container, embed(), forward(), logits(), quantize()</td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/models/qwen3_5.py</code></td><td><code>Qwen3_5TextModel</code>, <code>GatedDeltaNet</code>, <code>Attention</code>, <code>DecoderLayer</code>, <code>KVCache</code>, <code>DeltaState</code></td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/models/gated_delta.py</code></td><td>Metal kernel source + fallback array ops for the GDN recurrence</td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/models/vibevoice_codec.py</code></td><td><code>VibeVoiceCodec</code>, <code>CodecStream</code>, <code>Encoder</code>, <code>Decoder</code>, Metal mixer kernel</td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/models/meanflow_head.py</code></td><td><code>MeanFlowHead</code> — AdaLN MLP, sinusoidal embeddings, compiled one-step sampler</td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/session.py</code></td><td><code>DuplexSession</code> — full 133 ms frame loop</td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/sampling.py</code></td><td>Top-k/top-p sampling, DRY repetition penalty, <code>StreamDetokenizer</code></td></tr>
+      <tr><td><code>haru_mlx/haru_mlx/lm_config.py</code></td><td><code>TextConfig</code> dataclass — all backbone hyperparameters</td></tr>
+      <tr><td><code>haru/haru/models/haru.py</code></td><td>PyTorch variant — uses HuggingFace <code>DynamicCache</code>, <code>Qwen3_5TextModel</code> from transformers</td></tr>
+      <tr><td><code>haru_vllm/</code></td><td>vLLM-Omni high-throughput server variant</td></tr>
+      <tr><td><code>client/</code></td><td>React/TypeScript web client — WebRTC, Ogg decoder, real-time waveform</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ── QUICK START ── -->
+  <div class="section-label">Try it today (Python / MLX)</div>
+
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:1.5rem;margin-bottom:2rem">
+    <h3 style="font-size:.95rem;font-weight:700;margin-bottom:.9rem;color:var(--accent)">Setup (Apple Silicon)</h3>
+    <pre><span class="c"># Install the MLX package</span>
+pip install haru-mlx
+
+<span class="c"># Start the server (downloads model on first run ~10 GB BF16)</span>
+python -m haru_mlx.server
+
+<span class="c"># Open the web client at http://localhost:8765</span>
+<span class="c"># Allow microphone access → talk to Haru</span></pre>
+
+    <h3 style="font-size:.95rem;font-weight:700;margin:1.2rem 0 .9rem;color:var(--accent)">Or run from local clone</h3>
+    <pre><span class="c"># Clone already at:</span>
+<span class="k">ls</span> ~/voice-models/Haru/
+
+<span class="c"># Install MLX variant</span>
+<span class="k">cd</span> ~/voice-models/Haru/haru_mlx
+pip install -e .
+
+<span class="c"># Run inference script</span>
+python -m haru_mlx.run_inference</pre>
+  </div>
+
+  <!-- ── ARCHITECTURE SUMMARY TABLE ── -->
+  <div class="section-label">Architecture at a Glance</div>
+
+  <table class="cmd-table" style="margin-bottom:3rem">
+    <thead><tr><th>Dimension</th><th>Value</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Total parameters</td><td>~5B</td><td>4B text backbone + codec + head</td></tr>
+      <tr><td>Hidden size</td><td>2560</td><td>Qwen3.5 backbone</td></tr>
+      <tr><td>Layers</td><td>32</td><td>24 GDN + 8 full attention</td></tr>
+      <tr><td>Vocab size</td><td>248,320</td><td>Qwen tokenizer + 3 special tokens (PAD, EOP, EOS)</td></tr>
+      <tr><td>Max context</td><td>262,144 tokens</td><td>= 262,144 frames ≈ 9.7 hours of audio</td></tr>
+      <tr><td>Sample rate</td><td>24,000 Hz</td><td>Mono PCM float32</td></tr>
+      <tr><td>Frame latency</td><td>133 ms</td><td>Structural minimum; 1 LM position per frame</td></tr>
+      <tr><td>Latent dimension</td><td>64</td><td>Continuous (no VQ)</td></tr>
+      <tr><td>Weights dtype</td><td>BF16</td><td>~10 GB on disk; 8-bit quant available</td></tr>
+      <tr><td>Languages</td><td>9</td><td>en, zh, ja, ko, de, fr, es, pt, ru</td></tr>
+      <tr><td>License</td><td>Apache 2.0</td><td>Model weights + code</td></tr>
+    </tbody>
+  </table>
+
+</main>
+
+<footer>
+  <p>Analysis by <a href="rllm-portal.html">rllm</a> · Model by <a href="https://huggingface.co/higurashi-ai/Haru-4B" target="_blank">higurashi-ai</a> · Apache 2.0 · 2026</p>
+</footer>
+
+<script>
+function toggleTheme(){
+  const b = document.body;
+  b.setAttribute('data-theme', b.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+}
+</script>
+</body>
+</html>
