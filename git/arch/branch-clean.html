@@ -1,0 +1,492 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="https://mohan-chinnappan-n5.github.io/dfv/img/mc_favIcon.ico"/>
+<title>Git Branch Hygiene — Keep It Clean</title>
+<style>
+:root{
+ --bg:#0d1117;--panel:#161b22;--panel2:#1c2330;
+ --border:#30363d;--text:#e6edf3;--muted:#9da7b3;
+ --green:#3fb950;--blue:#58a6ff;--purple:#bc8cff;
+ --orange:#f0883e;--red:#ff7b72;--cyan:#39c5cf;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+ margin:0;background:var(--bg);color:var(--text);
+ font:15px/1.7 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.container{width:min(1120px,92%);margin:auto}
+nav{
+ position:sticky;top:0;z-index:10;background:#0d1117ed;
+ border-bottom:1px solid var(--border);backdrop-filter:blur(12px)
+}
+.nav{display:flex;justify-content:space-between;align-items:center;padding:14px 0}
+.logo{font-weight:800;font-size:18px}
+.logo span{color:var(--green)}
+.navlinks{display:flex;gap:18px;font-size:13px;flex-wrap:wrap}
+a{color:var(--blue);text-decoration:none}
+.hero{text-align:center;padding:85px 0 60px}
+.eyebrow{font-size:12px;letter-spacing:2px;color:var(--green);font-weight:800}
+h1{font-size:clamp(40px,7vw,76px);line-height:1.08;letter-spacing:-3px;margin:20px 0}
+.gradient{
+ background:linear-gradient(100deg,#58a6ff,#bc8cff,#3fb950);
+ -webkit-background-clip:text;background-clip:text;color:transparent
+}
+.lead{max-width:750px;margin:20px auto;color:var(--muted);font-size:19px}
+.section{padding:60px 0}
+h2{font-size:clamp(27px,4vw,38px);line-height:1.2}
+h3{margin-top:5px}
+.intro{color:var(--muted);max-width:760px;margin-bottom:30px}
+.card,.rule{
+ background:var(--panel);border:1px solid var(--border);
+ border-radius:15px;padding:23px;margin:16px 0
+}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:17px}
+.rule{margin:0}
+.rule p,.card p{color:var(--muted);font-size:14px}
+.num{
+ display:inline-grid;place-items:center;width:32px;height:32px;
+ background:#1f6feb;border-radius:50%;font-weight:800;margin-bottom:10px
+}
+.pill{font-size:12px;border:1px solid var(--border);
+ padding:4px 10px;border-radius:20px;color:var(--muted)}
+.good{color:var(--green)!important}
+.warn{color:var(--orange)!important}
+.bad{color:var(--red)!important}
+.graph{
+ background:#090e15;border:1px solid var(--border);
+ border-radius:13px;padding:15px;overflow-x:auto
+}
+.graph svg{width:100%;min-width:530px;height:auto;display:block}
+.code{
+ background:#090e15;border:1px solid var(--border);
+ border-radius:10px;padding:16px;overflow-x:auto;
+ font:13px/1.9 "SFMono-Regular",Consolas,monospace;color:#d2a8ff
+}
+button{
+ background:var(--panel2);color:var(--text);
+ border:1px solid var(--border);padding:10px 15px;
+ border-radius:8px;cursor:pointer;font-weight:650
+}
+button:hover{border-color:var(--blue)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.primary{background:#238636;border-color:#238636}
+.controls{display:flex;gap:9px;flex-wrap:wrap;margin:16px 0}
+.callout{
+ background:#12231a;border-left:4px solid var(--green);
+ border-radius:0 12px 12px 0;padding:20px;margin:25px 0
+}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:13px;border-bottom:1px solid var(--border)}
+th{color:var(--blue)}
+.check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;
+ border-bottom:1px solid var(--border)}
+.check input{margin-top:7px;accent-color:var(--green);width:17px;height:17px}
+.check label{cursor:pointer}
+.score{font-size:24px;font-weight:800;color:var(--green)}
+footer{text-align:center;border-top:1px solid var(--border);
+ padding:45px 0;color:var(--muted)}
+@media(max-width:700px){
+ .grid{grid-template-columns:1fr}
+ .navlinks{display:none}
+ .hero{padding:55px 0 35px}
+ h1{letter-spacing:-1px}
+ .section{padding:42px 0}
+ .card{padding:17px}
+}
+</style>
+</head>
+<body>
+
+<nav>
+ <div class="container nav">
+  <div class="logo">⌘ <span>Git</span> Branch Hygiene</div>
+  <div class="navlinks">
+   <a href="#strategy">Strategy</a>
+   <a href="#lifecycle">Lifecycle</a>
+   <a href="#cleanup">Cleanup</a>
+   <a href="#commands">Commands</a>
+   <a href="#checklist">Checklist</a>
+  </div>
+ </div>
+</nav>
+
+<header class="hero container">
+ <div class="eyebrow">GIT MAINTENANCE · ENGINEERING DISCIPLINE</div>
+ <h1>Keep branches<br><span class="gradient">clean and minimal.</span></h1>
+ <p class="lead">
+  Creating branches is cheap. Maintaining hundreds of unnecessary
+  branches is not. A healthy repository has a clear branch lifecycle,
+  ownership, and cleanup discipline.
+ </p>
+ <span class="pill">Branch lifecycle · Stale branch cleanup · Team practices</span>
+</header>
+
+<main class="container">
+
+<section class="section" id="strategy">
+ <div class="eyebrow">01 / The philosophy</div>
+ <h2>Branch creation is cheap. Branch maintenance is not.</h2>
+ <p class="intro">
+  Every branch adds another reference to history. But as branches
+  accumulate, people spend time understanding which branches are
+  active, obsolete, merged, abandoned, or safe to delete.
+ </p>
+ <div class="grid">
+  <article class="rule">
+   <h3 class="good">✓ Healthy repository</h3>
+   <p>Few long-lived branches, short-lived feature branches,
+   clear naming, and automated cleanup.</p>
+  </article>
+  <article class="rule">
+   <h3 class="bad">✗ Unhealthy repository</h3>
+   <p>Old feature branches, duplicate fixes, abandoned experiments,
+   unclear ownership, and permanent temporary branches.</p>
+  </article>
+ </div>
+ <div class="callout">
+  <strong>Golden rule:</strong> Create branches whenever experimentation
+  requires them. Delete branches when their purpose is complete.
+ </div>
+</section>
+
+<section class="section">
+ <div class="eyebrow">02 / Recommended structure</div>
+ <h2>Keep the branch model simple</h2>
+ <p class="intro">
+  A practical default for many teams is a protected main branch,
+  short-lived feature branches, and release branches only when
+  release management genuinely requires them.
+ </p>
+ <div class="graph">
+  <svg viewBox="0 0 720 290" role="img"
+   aria-label="A main branch with short-lived feature branches">
+   <path d="M70 135 H650" stroke="#3fb950" stroke-width="3" fill="none"/>
+   <g fill="#161b22" stroke="#3fb950" stroke-width="3">
+    <circle cx="90" cy="135" r="9"/><circle cx="240" cy="135" r="9"/>
+    <circle cx="400" cy="135" r="9"/><circle cx="560" cy="135" r="9"/>
+    <circle cx="650" cy="135" r="9"/>
+   </g>
+   <path d="M240 135 Q270 65 340 65 L400 135"
+    stroke="#bc8cff" stroke-width="3" fill="none"/>
+   <path d="M400 135 Q435 225 500 225 L560 135"
+    stroke="#58a6ff" stroke-width="3" fill="none"/>
+   <g fill="#e6edf3" font-size="13" text-anchor="middle">
+    <text x="90" y="165">A</text><text x="240" y="165">B</text>
+    <text x="400" y="165">C</text><text x="560" y="165">D</text>
+    <text x="650" y="165">E</text>
+   </g>
+   <text x="90" y="110" fill="#3fb950" font-size="14">main</text>
+   <text x="330" y="43" fill="#bc8cff" font-size="14">feature/login</text>
+   <text x="480" y="258" fill="#58a6ff" font-size="14">feature/report</text>
+   <text x="350" y="285" text-anchor="middle" fill="#9da7b3" font-size="11">
+    Feature branches merge and are then deleted
+   </text>
+  </svg>
+ </div>
+ <div class="card">
+  <h3>Suggested branch categories</h3>
+  <table>
+   <tr><th>Branch</th><th>Purpose</th><th>Lifetime</th></tr>
+   <tr><td>main</td><td>Stable integration baseline</td><td>Long-lived</td></tr>
+   <tr><td>feature/*</td><td>New functionality</td><td>Short-lived</td></tr>
+   <tr><td>bugfix/*</td><td>Defect correction</td><td>Short-lived</td></tr>
+   <tr><td>hotfix/*</td><td>Urgent production fix</td><td>Short-lived</td></tr>
+   <tr><td>release/*</td><td>Release stabilization, if needed</td><td>Temporary</td></tr>
+  </table>
+  <p>Use only the categories your team's workflow needs.</p>
+ </div>
+</section>
+
+<section class="section" id="lifecycle">
+ <div class="eyebrow">03 / Branch lifecycle</div>
+ <h2>Every branch should have a beginning and an end</h2>
+ <div class="card">
+  <div class="grid">
+   <div><span class="num">1</span><h3>Create</h3>
+    <p>Start from the correct base branch.</p></div>
+   <div><span class="num">2</span><h3>Develop</h3>
+    <p>Commit focused, meaningful changes.</p></div>
+   <div><span class="num">3</span><h3>Review</h3>
+    <p>Run tests, request reviews, resolve conflicts.</p></div>
+   <div><span class="num">4</span><h3>Merge</h3>
+    <p>Integrate through the team's approved process.</p></div>
+   <div><span class="num">5</span><h3>Delete</h3>
+    <p>Remove the merged feature branch.</p></div>
+   <div><span class="num">6</span><h3>Verify</h3>
+    <p>Confirm no active work depends on it.</p></div>
+  </div>
+ </div>
+ <div class="callout">
+  A merged feature branch normally has no reason to remain in the
+  remote repository. Preserve its history through the merge commit
+  or other integration history, not through a permanent branch name.
+ </div>
+</section>
+
+<section class="section" id="cleanup">
+ <div class="eyebrow">04 / Repository maintenance</div>
+ <h2>Find branches that need attention</h2>
+ <div class="grid">
+  <article class="rule">
+   <h3>Already merged</h3>
+   <p class="good">Usually safe to delete after verification.</p>
+   <p>Check whether the branch has been merged into its intended
+   target, not merely any branch.</p>
+  </article>
+  <article class="rule">
+   <h3>Stale branches</h3>
+   <p class="warn">Require owner review.</p>
+   <p>Branches with no recent commits may represent abandoned work
+   or work waiting for a dependency.</p>
+  </article>
+  <article class="rule">
+   <h3>Unmerged branches</h3>
+   <p class="bad">Do not delete blindly.</p>
+   <p>They may contain important commits that have not been integrated.</p>
+  </article>
+  <article class="rule">
+   <h3>Duplicate branches</h3>
+   <p class="warn">Consolidate carefully.</p>
+   <p>Multiple branches carrying the same change create confusion
+   and unnecessary review effort.</p>
+  </article>
+ </div>
+ <h3>Useful cleanup commands</h3>
+ <pre class="code"># List local branches
+git branch
+
+# List remote-tracking branches
+git branch -r
+
+# List branches merged into main
+git branch --merged main
+
+# Remove a merged local branch
+git branch -d feature/login
+
+# Remove a remote branch (after approval)
+git push origin --delete feature/login
+
+# Prune remote-tracking references whose remote branches disappeared
+git fetch --prune
+
+# See recent activity
+git for-each-ref --sort=-committerdate \
+  --format='%(committerdate:short) %(refname:short)' refs/heads/</pre>
+ <div class="callout">
+  <strong>Important:</strong> <code>git branch --merged main</code>
+  shows branches merged into main, but verify the actual integration
+  target before deleting anything. A branch merged into another
+  development branch is not necessarily merged into main.
+ </div>
+</section>
+
+<section class="section">
+ <div class="eyebrow">05 / Interactive cleanup exercise</div>
+ <h2>Which branches should we clean up?</h2>
+ <p class="intro">
+  Review these sample branches. Select candidates that are safe
+  to remove based on their status.
+ </p>
+ <div class="card">
+  <div id="branch-list"></div>
+  <div class="controls">
+   <button class="primary" onclick="evaluateCleanup()">Evaluate selection</button>
+   <button onclick="resetCleanup()">Reset</button>
+  </div>
+  <p class="score" id="cleanup-score">0 selected</p>
+  <p class="explain" id="cleanup-feedback">
+   Select the merged branches.
+  </p>
+ </div>
+</section>
+
+<section class="section">
+ <div class="eyebrow">06 / Automation</div>
+ <h2>Make branch hygiene a team habit</h2>
+ <div class="grid">
+  <article class="rule">
+   <h3>Automatic deletion</h3>
+   <p>Configure your Git hosting platform to delete source branches
+    after successful pull-request merges, where appropriate.</p>
+  </article>
+  <article class="rule">
+   <h3>Stale branch reports</h3>
+   <p>Generate periodic reports showing branch age, last commit,
+    owner, merge status and outstanding pull requests.</p>
+  </article>
+  <article class="rule">
+   <h3>Branch protection</h3>
+   <p>Protect important integration branches with reviews,
+    status checks and appropriate permissions.</p>
+  </article>
+  <article class="rule">
+   <h3>Ownership</h3>
+   <p>Every temporary branch should have an owner and a related
+    ticket, issue or pull request.</p>
+  </article>
+ </div>
+ <h3>Example GitHub Actions cleanup workflow</h3>
+ <pre class="code">name: Branch Hygiene
+
+on:
+  schedule:
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Report remote branches
+        run: |
+          git fetch --all --prune
+          git branch -r --merged origin/main</pre>
+ <p class="intro">
+  This example reports remote branches merged into main.
+  It deliberately does not delete branches. Add an approved,
+  reviewed deletion process separately.
+ </p>
+</section>
+
+<section class="section" id="checklist">
+ <div class="eyebrow">07 / Team maintenance checklist</div>
+ <h2>Your branch hygiene audit</h2>
+ <p class="intro">Use this checklist during a weekly repository review.</p>
+ <div class="card">
+  <div id="checks"></div>
+  <div class="controls">
+   <button onclick="resetChecks()">Reset checklist</button>
+  </div>
+  <p class="score" id="check-score">0 / 10 completed</p>
+ </div>
+</section>
+
+<section class="section">
+ <div class="eyebrow">08 / The philosophy</div>
+ <h2>Keep history. Remove clutter.</h2>
+ <div class="callout">
+  <h3>Branches are temporary. History is valuable.</h3>
+  <p>
+   A branch is a convenient name for a position in Git history.
+   Once the work is integrated, the branch name can disappear
+   without losing the commits preserved in the integrated history.
+  </p>
+ </div>
+ <h3>The five principles</h3>
+ <ol>
+  <li>Keep long-lived branches to a minimum.</li>
+  <li>Give every temporary branch a clear purpose.</li>
+  <li>Merge small, focused changes frequently.</li>
+  <li>Delete completed branches promptly.</li>
+  <li>Automate reporting and safe cleanup.</li>
+ </ol>
+</section>
+
+</main>
+
+<footer>
+ <div class="container">
+  <h2>Git Branch Hygiene</h2>
+  <p>Branch with freedom. Maintain with discipline.</p>
+  <p>Clean branches. Clear history. Confident releases.</p>
+  <small>Git engineering practices · Educational guide</small>
+ </div>
+</footer>
+
+<script>
+const samples=[
+ {name:"feature/login",status:"Merged into main",safe:true},
+ {name:"feature/payment",status:"Active pull request",safe:false},
+ {name:"bugfix/old-timeout",status:"Merged into main",safe:true},
+ {name:"feature/experiment",status:"Unmerged, no recent activity",safe:false},
+ {name:"hotfix/security",status:"Merged into main",safe:true},
+ {name:"release/2.4",status:"Active release stabilization",safe:false}
+];
+function renderCleanup(){
+ const root=document.getElementById("branch-list");
+ root.replaceChildren();
+ samples.forEach((b,i)=>{
+  const row=document.createElement("div");
+  row.className="check";
+  const input=document.createElement("input");
+  input.type="checkbox";input.id="branch"+i;
+  const label=document.createElement("label");
+  label.htmlFor=input.id;
+  const strong=document.createElement("strong");
+  strong.textContent=b.name;
+  const desc=document.createElement("div");
+  desc.className="explain";desc.textContent=b.status;
+  label.append(strong,desc);
+  row.append(input,label);root.append(row);
+ });
+}
+function evaluateCleanup(){
+ let selected=samples.map((_,i)=>document.getElementById("branch"+i).checked);
+ let correct=samples.filter((b,i)=>b.safe===selected[i]).length;
+ let count=selected.filter(Boolean).length;
+ document.getElementById("cleanup-score").textContent=
+  correct+" / "+samples.length+" correct";
+ document.getElementById("cleanup-feedback").textContent=
+  "You selected "+count+" branches. Merged branches are normally cleanup candidates. Active or unmerged branches require review.";
+}
+function resetCleanup(){
+ document.querySelectorAll("#branch-list input").forEach(x=>x.checked=false);
+ document.getElementById("cleanup-score").textContent="0 selected";
+ document.getElementById("cleanup-feedback").textContent=
+  "Select the merged branches.";
+}
+const tasks=[
+ "Every feature branch has a related issue or ticket.",
+ "Feature branches have an identified owner.",
+ "Merged branches are deleted after verification.",
+ "Stale branches are reviewed periodically.",
+ "Unmerged work is protected from accidental deletion.",
+ "Main or production integration branches are protected.",
+ "Pull requests require appropriate reviews.",
+ "Automated tests run before integration.",
+ "Remote-tracking references are pruned regularly.",
+ "Release and hotfix branches have clear retirement criteria."
+];
+function renderChecks(){
+ const root=document.getElementById("checks");
+ root.replaceChildren();
+ tasks.forEach((t,i)=>{
+  const row=document.createElement("div");row.className="check";
+  const input=document.createElement("input");
+  input.type="checkbox";input.id="task"+i;
+  input.addEventListener("change",updateScore);
+  const label=document.createElement("label");
+  label.htmlFor=input.id;label.textContent=t;
+  row.append(input,label);root.append(row);
+ });
+ updateScore();
+}
+function updateScore(){
+ const count=document.querySelectorAll("#checks input:checked").length;
+ document.getElementById("check-score").textContent=
+  count+" / "+tasks.length+" completed";
+}
+function resetChecks(){
+ document.querySelectorAll("#checks input").forEach(x=>x.checked=false);
+ updateScore();
+}
+renderCleanup();
+renderChecks();
+</script>
+</body>
+</html>
