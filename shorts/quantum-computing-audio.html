@@ -201,10 +201,20 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
       </select>
       <button class="btn" id="btnAIGenerate" onclick="generateAIScript()" style="font-size:.78rem;padding:.35rem .9rem">✨ Generate Script</button>
     </div>
+    <div class="ai-toolbar" style="border-top:1px solid rgba(99,102,241,.12)">
+      <span class="ai-label">🔗 From URL:</span>
+      <input id="urlInput" type="url" placeholder="https://… paste any article, blog, or docs URL">
+      <select id="urlModelSelect" style="font-size:.78rem;background:var(--sf2);color:var(--t1);border:1px solid var(--bd);border-radius:6px;padding:.3rem .6rem">
+        <option value="">Select model…</option>
+      </select>
+      <button class="btn secondary" id="btnURLFetch" onclick="scriptFromURL()" style="font-size:.78rem;padding:.35rem .9rem">🔗 Fetch &amp; Script</button>
+    </div>
     <textarea class="md-textarea" id="mdInput" spellcheck="false"></textarea>
     <div class="editor-footer">
       <span id="sceneCountBadge" class="scene-count-badge">0 scenes</span>
       <span id="editorStatus">Paste your script above and click Load Scenes</span>
+      <button class="btn secondary" onclick="downloadScript()" title="Download script as .md" style="font-size:.73rem;padding:.18rem .55rem;margin-left:auto">⬇ .md</button>
+      <button class="btn secondary" onclick="copyScript()" id="btnCopyScript" title="Copy to clipboard" style="font-size:.73rem;padding:.18rem .55rem">📋 Copy</button>
     </div>
   </div>
 
@@ -278,8 +288,11 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
           <div id="themePicker" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"></div>
         </div>
         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-          <label style="font-size:.78rem;color:var(--t2)">Channel:</label>
-          <input id="channelInput" type="text" value="@mohanchinnappan6126" placeholder="@YourChannel" oninput="channelBranding=this.value.trim()" style="font-size:.78rem;padding:.2rem .4rem;background:var(--s2);border:1px solid var(--border);color:var(--t1);border-radius:4px;width:130px">
+          <label style="font-size:.78rem;color:var(--t2)">Branding:</label>
+          <input id="channelInput" type="text" value="@mohanchinnappan6126" placeholder="@YourChannel" oninput="channelBranding=this.value.trim()" style="font-size:.78rem;padding:.2rem .4rem;background:var(--sf2);border:1px solid var(--bd);color:var(--t1);border-radius:4px;width:120px">
+          <label class="btn secondary" title="Upload a logo PNG/SVG to overlay on video" style="cursor:pointer;font-size:.74rem;padding:.2rem .55rem">🖼 Logo<input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)" style="display:none"></label>
+          <button class="btn danger" id="btnClearLogo" onclick="clearLogo()" style="font-size:.74rem;padding:.2rem .5rem;display:none">✕</button>
+          <span id="logoFileName" style="font-size:.73rem;color:var(--tm)"></span>
         </div>
         <div>
           <button class="btn secondary" id="btnPreviewVideo" onclick="startPreview()">👁 Preview</button>
@@ -297,6 +310,10 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
         </div>
         <div id="videoDownloadRow" style="display:none;gap:.5rem">
           <button class="btn ok" id="btnDlVideo">⬇ Download WebM</button>
+          <button class="btn secondary" id="btnDlThumbnail2" onclick="exportThumbnail()" style="font-size:.82rem">🖼 Thumbnail PNG</button>
+        </div>
+        <div style="margin-top:.4rem">
+          <button class="btn secondary" id="btnDlThumbnail" onclick="exportThumbnail()" style="font-size:.78rem;padding:.3rem .75rem">🖼 Export Thumbnail PNG</button>
         </div>
       </div>
     </div>
@@ -1926,19 +1943,26 @@ function updateMusicVol(val) {
 
 // ─── Channel Branding Overlay ─────────────────────────────────────────────
 function drawBrandingOverlay(c, W) {
-  if (!channelBranding) return;
   c.save();
-  c.font = 'bold 18px Inter, sans-serif';
-  c.textAlign = 'right';
-  const pad = 16;
-  const tw = c.measureText(channelBranding).width;
-  const bx = W - pad, by = 44;
-  c.fillStyle = 'rgba(0,0,0,0.5)';
-  c.beginPath();
-  c.roundRect(bx - tw - 12, by - 20, tw + 20, 28, 6);
-  c.fill();
-  c.fillStyle = '#ffffff';
-  c.fillText(channelBranding, bx, by);
+  if (logoImage) {
+    const maxH = 48;
+    const scale = maxH / logoImage.naturalHeight;
+    const lw = Math.min(logoImage.naturalWidth * scale, 180);
+    const lx = W - lw - 14, ly = 12;
+    c.fillStyle = 'rgba(0,0,0,0.42)';
+    c.beginPath(); c.roundRect(lx - 7, ly - 5, lw + 14, maxH + 10, 8); c.fill();
+    c.drawImage(logoImage, lx, ly, lw, maxH);
+  } else if (channelBranding) {
+    c.font = 'bold 18px Inter, sans-serif';
+    c.textAlign = 'right';
+    const pad = 16;
+    const tw = c.measureText(channelBranding).width;
+    const bx = W - pad, by = 44;
+    c.fillStyle = 'rgba(0,0,0,0.5)';
+    c.beginPath(); c.roundRect(bx - tw - 12, by - 20, tw + 20, 28, 6); c.fill();
+    c.fillStyle = '#ffffff';
+    c.fillText(channelBranding, bx, by);
+  }
   c.restore();
 }
 
@@ -2069,6 +2093,28 @@ function updateThemePickerUI(selected) {
   });
 }
 
+// ─── Logo overlay ─────────────────────────────────────────────────────────
+let logoImage = null;
+
+function loadLogoFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    logoImage = img;
+    document.getElementById('logoFileName').textContent = file.name;
+    document.getElementById('btnClearLogo').style.display = '';
+  };
+  img.src = URL.createObjectURL(file);
+}
+
+function clearLogo() {
+  logoImage = null;
+  document.getElementById('logoFileName').textContent = '';
+  document.getElementById('btnClearLogo').style.display = 'none';
+  document.getElementById('logoFileInput').value = '';
+}
+
 // ─── AI Script Generator ──────────────────────────────────────────────────
 let aiModels = [];
 
@@ -2077,13 +2123,13 @@ async function loadAIModels() {
     const r = await fetch(`${PHONON_BASE}/api/models`);
     const d = await r.json();
     aiModels = d.models || [];
-    const sel = document.getElementById('aiModelSelect');
-    if (!sel) return;
-    if (aiModels.length) {
-      sel.innerHTML = aiModels.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
-    } else {
-      sel.innerHTML = '<option value="">No chat models found</option>';
-    }
+    const opts = aiModels.length
+      ? aiModels.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')
+      : '<option value="">No chat models found</option>';
+    const sel1 = document.getElementById('aiModelSelect');
+    const sel2 = document.getElementById('urlModelSelect');
+    if (sel1) sel1.innerHTML = opts;
+    if (sel2) sel2.innerHTML = opts;
   } catch { /* Phonon offline — handled by health check */ }
 }
 
@@ -2148,6 +2194,127 @@ Rules: exactly 7 scenes (Hook + Q1-Q5 + Call to Action). Each answer 2-3 sentenc
     btn.disabled = false;
     btn.textContent = '✨ Generate Script';
   }
+}
+
+// ─── Thumbnail Export ─────────────────────────────────────────────────────
+async function exportThumbnail() {
+  if (!SCENES.length) { alert('Load a script first — the Hook scene becomes the thumbnail.'); return; }
+  const btn = document.getElementById('btnDlThumbnail');
+  const btn2 = document.getElementById('btnDlThumbnail2');
+  [btn, btn2].forEach(b => { if (b) { b.disabled = true; b.textContent = '⏳ Rendering…'; } });
+
+  try {
+    if (!activeTimings.length) {
+      const { timings, total } = await buildActualTimings();
+      activeTimings = timings;
+      activeTotalDuration = Math.max(total, 1);
+    }
+    const tw = 1280, th = 720;
+    const off = document.createElement('canvas');
+    off.width = tw; off.height = th;
+    const savedFmt = videoFormat;
+    videoFormat = 'video'; // wide layout for thumbnail
+    drawVideoFrame(off, 0);
+    videoFormat = savedFmt;
+    off.toBlob(blob => { if (blob) dlBlob(blob, 'thumbnail.png'); }, 'image/png');
+  } finally {
+    if (btn)  { btn.disabled = false;  btn.textContent = '🖼 Export Thumbnail PNG'; }
+    if (btn2) { btn2.disabled = false; btn2.textContent = '🖼 Thumbnail PNG'; }
+  }
+}
+
+// ─── Script from URL ──────────────────────────────────────────────────────
+async function scriptFromURL() {
+  const url = (document.getElementById('urlInput').value || '').trim();
+  if (!url) { alert('Enter a URL first (any article, blog post, or docs page).'); return; }
+  const model = document.getElementById('urlModelSelect').value;
+  if (!model) { alert('Select a chat model from the dropdown.'); return; }
+
+  const btn = document.getElementById('btnURLFetch');
+  btn.disabled = true; btn.textContent = '⏳ Fetching page…';
+
+  try {
+    const fetchR = await fetch(`${PHONON_BASE}/api/fetch-url?url=${encodeURIComponent(url)}`);
+    if (!fetchR.ok) {
+      const e = await fetchR.json().catch(() => ({}));
+      throw new Error(e.error || `Fetch failed: HTTP ${fetchR.status}`);
+    }
+    const fetchData = await fetchR.json();
+    const pageText = (fetchData.text || '').slice(0, 6000);
+    if (!pageText) throw new Error('Could not extract readable text from that URL.');
+
+    btn.textContent = '⏳ Generating script…';
+
+    const prompt = `Based on the following web page content, write a YouTube Shorts educational script. Respond with ONLY the markdown — no explanation, no preamble.
+
+# [Short catchy title based on the content]
+
+## Hook
+[1-2 sentence attention-grabbing opening using a key insight from the content]
+> [Same text, cleaned for text-to-speech: spell out acronyms, no special symbols]
+
+## Q1: [First key question from the content]
+[2-3 sentence clear answer drawn from the content]
+
+## Q2: [Second key question]
+[2-3 sentence clear answer]
+
+## Q3: [Third key question]
+[2-3 sentence clear answer]
+
+## Q4: [Fourth key question]
+[2-3 sentence clear answer]
+
+## Q5: [Fifth key question]
+[2-3 sentence clear answer]
+
+## Call to Action
+[Short engaging follow/subscribe message]
+> [Clean TTS version]
+
+Rules: exactly 7 scenes. Each answer 2-3 sentences max.
+
+--- PAGE CONTENT ---
+${pageText}`;
+
+    const chatR = await fetch(`${PHONON_BASE}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: prompt, model }),
+    });
+    if (!chatR.ok) {
+      const e = await chatR.json().catch(() => ({}));
+      throw new Error(e.error || `Chat failed: HTTP ${chatR.status}`);
+    }
+    const chatData = await chatR.json();
+    const raw = chatData.text || '';
+    const mdStart = raw.indexOf('#');
+    document.getElementById('mdInput').value = mdStart >= 0 ? raw.slice(mdStart) : raw;
+    setEditorStatus('Script generated from URL — click Load Scenes to continue.');
+    document.getElementById('sceneCountBadge').textContent = '0 scenes';
+  } catch (err) {
+    alert('URL script failed: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '🔗 Fetch & Script';
+  }
+}
+
+// ─── Script download / copy ───────────────────────────────────────────────
+function downloadScript() {
+  const md = document.getElementById('mdInput').value;
+  if (!md.trim()) { alert('Nothing to download.'); return; }
+  dlBlob(new Blob([md], { type: 'text/markdown' }), 'script.md');
+}
+
+async function copyScript() {
+  const md = document.getElementById('mdInput').value;
+  if (!md.trim()) return;
+  try {
+    await navigator.clipboard.writeText(md);
+    const btn = document.getElementById('btnCopyScript');
+    const orig = btn.textContent; btn.textContent = '✓ Copied!'; btn.disabled = true;
+    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1500);
+  } catch { alert('Copy failed — try selecting the text manually.'); }
 }
 
 // ─── Init ──────────────────────────────────────────────────────────────────
