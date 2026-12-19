@@ -253,7 +253,7 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
   <!-- VIDEO GENERATION -->
   <div class="sh amber" style="margin-top:2rem">Generate Short Video</div>
   <div class="callout violet">
-    <strong>How it works:</strong> Click "Generate &amp; Record" — plays the stitched audio while rendering animated scene cards to a 9:16 canvas and records everything into a <code style="font-family:monospace">video/webm</code> file. YouTube Shorts accepts WebM directly. Stitch your audio first. Canvas renders at 540×960.
+    <strong>How it works:</strong> Click "Generate &amp; Record" — plays the stitched audio while rendering animated scene cards to canvas and records everything into a <code style="font-family:monospace">video/webm</code> file. YouTube Shorts accepts WebM directly. Stitch your audio first. Choose <strong>Shorts (9:16)</strong> for vertical or <strong>Video (16:9)</strong> for landscape.
   </div>
   <div class="video-box visible" id="videoBox">
     <h3>🎬 Short video builder</h3>
@@ -261,7 +261,12 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
       <canvas id="videoCanvas" width="540" height="960"></canvas>
       <div class="video-controls">
         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
-          <label style="font-size:.78rem;color:var(--t2)">Layout:</label>
+          <label style="font-size:.78rem;color:var(--t2)">Format:</label>
+          <select id="formatPicker" onchange="setVideoFormat(this.value)" style="font-size:.78rem">
+            <option value="shorts">📱 Shorts 9:16</option>
+            <option value="video">🖥 Video 16:9</option>
+          </select>
+          <label style="font-size:.78rem;color:var(--t2);margin-left:.4rem">Layout:</label>
           <select id="layoutPicker" onchange="videoLayout=this.value" style="font-size:.78rem">
             <option value="qa">Q&amp;A Split</option>
             <option value="bold">Bold Statement</option>
@@ -1597,9 +1602,107 @@ function drawMinimalFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
   drawProgressFooter(c, W, H, sp, tp, pal, elapsed);
 }
 
+// ─── Layout D: Wide Q&A (16:9 horizontal) ────────────────────────────────
+function drawWideQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
+  // Background
+  c.fillStyle = '#060610'; c.fillRect(0, 0, W, H);
+
+  // Left panel gradient
+  const leftW = Math.round(W * 0.37);
+  const leftGrad = c.createLinearGradient(0, 0, leftW, H);
+  leftGrad.addColorStop(0, pal.grad1);
+  leftGrad.addColorStop(1, pal.bg + 'aa');
+  c.fillStyle = leftGrad; c.fillRect(0, 0, leftW, H);
+
+  // Right panel faint bg
+  const rightX = leftW + 4;
+  const rightGrad = c.createLinearGradient(rightX, 0, W, H);
+  rightGrad.addColorStop(0, pal.bg + '55'); rightGrad.addColorStop(1, '#030308');
+  c.fillStyle = rightGrad; c.fillRect(rightX, 0, W - rightX, H);
+
+  // Accent divider line
+  c.fillStyle = pal.accent; c.fillRect(leftW, 0, 3, H);
+
+  // Large bg decoration (right panel corner)
+  c.globalAlpha = .05; c.fillStyle = pal.accent;
+  c.beginPath(); c.arc(W - 90, H - 90, 180, 0, Math.PI * 2); c.fill();
+  c.globalAlpha = 1;
+
+  // ── LEFT PANEL: Q-number badge + question ──
+  const labelParts = scene.label.split(/:\s*/);
+  const qNum  = labelParts.length > 1 ? labelParts[0] : `Q${idx}`;
+  const qText = labelParts.length > 1 ? labelParts.slice(1).join(': ') : scene.label;
+
+  const bx = leftW / 2, by = H * .28;
+  const bgr = c.createRadialGradient(bx, by, 0, bx, by, 50);
+  bgr.addColorStop(0, pal.accent + 'cc'); bgr.addColorStop(1, pal.accent + '11');
+  c.fillStyle = bgr; c.beginPath(); c.arc(bx, by, 50, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = pal.accent; c.lineWidth = 2;
+  c.beginPath(); c.arc(bx, by, 50, 0, Math.PI * 2); c.stroke();
+
+  c.fillStyle = pal.label; c.font = 'bold 17px Inter, sans-serif'; c.textAlign = 'center';
+  c.fillText('Q', bx - 18, by + 7);
+  c.fillStyle = '#fff'; c.font = 'bold 40px Inter, sans-serif';
+  const digits = qNum.replace(/\D/g, '') || String(idx);
+  c.fillText(digits, bx + (digits.length > 1 ? 8 : 2), by + 15);
+
+  // Question text
+  c.fillStyle = pal.text; c.font = '600 22px Inter, sans-serif'; c.textAlign = 'center';
+  wrapCanvasText(c, qText, leftW / 2, by + 70, leftW - 48, 32);
+
+  // Animated dot ring on left
+  const barA = .5 + .5 * Math.sin(elapsed * 2.2);
+  crosshairDots(c, leftW / 2, H * .78, 48, 8, pal.accent + Math.round(barA * 100).toString(16).padStart(2,'0'));
+
+  // ── RIGHT PANEL: answer ──
+  const rPad = 44, rW = W - leftW - rPad * 2 - 4;
+
+  // "ANSWER" chip
+  c.fillStyle = pal.accent + '28';
+  c.beginPath(); c.roundRect(rightX + rPad, H * .12, 90, 26, 13); c.fill();
+  c.fillStyle = pal.label; c.font = '700 12px Inter, sans-serif'; c.textAlign = 'left';
+  c.fillText('ANSWER', rightX + rPad + 14, H * .12 + 18);
+
+  // Animated left accent bar
+  const barAlpha2 = .6 + .4 * Math.sin(elapsed * 2.5);
+  c.fillStyle = pal.accent + Math.round(barAlpha2 * 160).toString(16).padStart(2,'0');
+  c.fillRect(rightX + rPad - 12, H * .1, 4, H * .78);
+
+  // Answer text — word-by-word reveal
+  c.fillStyle = '#cdd8ee'; c.font = '500 27px Inter, sans-serif'; c.textAlign = 'left';
+  revealWrap(c, scene.display, Math.max(0, (sp - 0.2) / 0.8), rightX + rPad, H * .22, rW, 40);
+
+  // ── Progress bar (bottom) ──
+  const bY = H - 28, bX = 32, bW2 = W - 64;
+  c.fillStyle = pal.accent + '20'; c.beginPath(); c.roundRect(bX, bY, bW2, 5, 2); c.fill();
+  c.fillStyle = pal.accent; c.beginPath(); c.roundRect(bX, bY, bW2 * sp, 5, 2); c.fill();
+  c.fillStyle = '#ffffff18'; c.beginPath(); c.roundRect(bX, bY + 7, bW2, 3, 2); c.fill();
+  c.fillStyle = '#ffffff50'; c.beginPath(); c.roundRect(bX, bY + 7, bW2 * tp, 3, 2); c.fill();
+  c.font = '400 12px Fira Code, monospace'; c.fillStyle = '#ffffff40'; c.textAlign = 'center';
+  c.fillText(`${elapsed.toFixed(1)}s / ${activeTotalDuration.toFixed(1)}s`, W / 2, H - 6);
+}
+
 // ─── Main frame dispatcher ────────────────────────────────────────────────
 let videoLayout = 'qa';
 let themeLock = null; // null = auto-cycle SCENE_PALETTES, 0-6 = lock to one
+let videoFormat = 'shorts'; // 'shorts' (9:16, 540×960) | 'video' (16:9, 1280×720)
+
+function getFormatDimensions() {
+  return videoFormat === 'video' ? { w: 1280, h: 720 } : { w: 540, h: 960 };
+}
+
+function setVideoFormat(fmt) {
+  videoFormat = fmt;
+  const canvas = document.getElementById('videoCanvas');
+  if (fmt === 'video') {
+    canvas.style.width = ''; canvas.style.maxWidth = '100%';
+    canvas.width = 1280; canvas.height = 720;
+  } else {
+    canvas.style.width = '160px'; canvas.style.maxWidth = '';
+    const { w: cW, h: cH } = getFormatDimensions();
+  canvas.width = cW; canvas.height = cH;
+  }
+}
 
 function drawVideoFrame(canvas, elapsed) {
   const W = canvas.width, H = canvas.height;
@@ -1623,6 +1726,8 @@ function drawVideoFrame(canvas, elapsed) {
     drawBoldFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
   } else if (videoLayout === 'minimal') {
     drawMinimalFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
+  } else if (videoFormat === 'video') {
+    drawWideQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
   } else {
     drawQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
   }
@@ -1645,7 +1750,8 @@ async function startVideoRecord() {
   document.getElementById('btnRecordVideo').textContent = '▶ Generate & Record';
 
   const canvas = document.getElementById('videoCanvas');
-  canvas.width = 540; canvas.height = 960;
+  const { w: cW, h: cH } = getFormatDimensions();
+  canvas.width = cW; canvas.height = cH;
 
   const audioCtx  = new AudioContext();
   const ab        = await stitchedBlob.arrayBuffer();
@@ -1728,7 +1834,8 @@ async function startPreview() {
   activeTotalDuration = total;
 
   const canvas = document.getElementById('videoCanvas');
-  canvas.width = 540; canvas.height = 960;
+  const { w: cW, h: cH } = getFormatDimensions();
+  canvas.width = cW; canvas.height = cH;
 
   previewAudioCtx = new AudioContext();
   const ab = await stitchedBlob.arrayBuffer();
