@@ -133,6 +133,14 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
 .empty-state{text-align:center;padding:2.5rem 1rem;color:var(--tm);font-size:.88rem;border:1px dashed var(--bd);border-radius:14px}
 
 @media(max-width:600px){.controls-bar{flex-direction:column;align-items:stretch}}
+
+/* AI TOOLBAR */
+.ai-toolbar{display:flex;align-items:center;gap:.6rem;padding:.6rem 1rem;background:rgba(99,102,241,.06);border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.ai-toolbar input[type=text]{flex:1;min-width:140px;font-family:inherit;font-size:.78rem;padding:.3rem .6rem;background:var(--sf2);border:1px solid var(--bd);color:var(--t1);border-radius:6px;outline:none}
+.ai-toolbar input[type=text]:focus{border-color:var(--p)}
+.ai-label{font-size:.78rem;font-weight:700;color:var(--p2);white-space:nowrap}
+.theme-swatch{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;flex-shrink:0;transition:border-color .15s,transform .1s;padding:0}
+.theme-swatch:hover{transform:scale(1.2)}
 </style>
 </head>
 <body>
@@ -168,6 +176,7 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
       <button class="btn" onclick="loadScenes()">▶ Load Scenes</button>
       <select id="samplePicker" style="max-width:220px" onchange="loadSample(this.value)">
         <option value="">— Load a sample —</option>
+
         <option value="quantum">🔬 Quantum Computing</option>
         <option value="docker">🐳 Docker Interview Q&amp;A</option>
         <option value="llm">🤖 LLM Interview Q&amp;A</option>
@@ -183,6 +192,14 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
         <option value="postgres">🐘 PostgreSQL Q&amp;A (10)</option>
         <option value="sqlite">🗃 SQLite Q&amp;A (10)</option>
       </select>
+    </div>
+    <div class="ai-toolbar">
+      <span class="ai-label">✨ AI Script:</span>
+      <input id="aiTopicInput" type="text" placeholder="Topic, e.g. Redis caching, TypeScript generics…">
+      <select id="aiModelSelect" style="font-size:.78rem;background:var(--sf2);color:var(--t1);border:1px solid var(--bd);border-radius:6px;padding:.3rem .6rem">
+        <option value="">Loading models…</option>
+      </select>
+      <button class="btn" id="btnAIGenerate" onclick="generateAIScript()" style="font-size:.78rem;padding:.35rem .9rem">✨ Generate Script</button>
     </div>
     <textarea class="md-textarea" id="mdInput" spellcheck="false"></textarea>
     <div class="editor-footer">
@@ -250,6 +267,10 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
             <option value="bold">Bold Statement</option>
             <option value="minimal">Minimal</option>
           </select>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <label style="font-size:.78rem;color:var(--t2)">Theme:</label>
+          <div id="themePicker" style="display:flex;gap:5px;align-items:center;flex-wrap:wrap"></div>
         </div>
         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
           <label style="font-size:.78rem;color:var(--t2)">Channel:</label>
@@ -1205,6 +1226,14 @@ function wrapCanvasText(ctx2d, text, cx, y, maxW, lineH) {
   return y + lineH;
 }
 
+// Progressive word-by-word reveal (progress 0→1)
+function revealWrap(ctx2d, text, progress, cx, y, maxW, lineH) {
+  if (progress <= 0) return y + lineH;
+  const words = text.split(' ');
+  const count = Math.max(1, Math.ceil(Math.min(1, progress) * words.length));
+  return wrapCanvasText(ctx2d, words.slice(0, count).join(' '), cx, y, maxW, lineH);
+}
+
 // ─── Shared progress footer ───────────────────────────────────────────────
 function drawProgressFooter(c, W, H, sp, tp, pal, elapsed) {
   const bY = H - 70, bX = 48, bW = W - 96;
@@ -1405,11 +1434,11 @@ function drawQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
   c.font = 'bold 22px Inter, sans-serif';
   c.fillText('▾', W / 2, divY + 28);
 
-  // Answer text (display text is the answer; tts is cleaner version)
+  // Answer text — reveals word-by-word after first 25% of scene
   c.fillStyle = '#cdd8ee';
   c.font = '500 23px Inter, sans-serif';
   c.textAlign = 'center';
-  wrapCanvasText(c, scene.display, W / 2, divY + 54, W - 76, 34);
+  revealWrap(c, scene.display, Math.max(0, (sp - 0.25) / 0.75), W / 2, divY + 54, W - 76, 34);
 
   drawProgressFooter(c, W, H, sp, tp, pal, elapsed);
 }
@@ -1515,11 +1544,11 @@ function drawBoldFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
   c.fillStyle = pal.accent;
   c.fillRect(W / 2 - 40, accentLineY, 80, 4);
 
-  // Answer — medium weight, softer color
+  // Answer — medium weight, softer color, word-by-word reveal
   c.fillStyle = '#b8c8e0';
   c.font = '500 26px Inter, sans-serif';
   c.textAlign = 'center';
-  wrapCanvasText(c, scene.display, W / 2, accentLineY + 50, W - 72, 36);
+  revealWrap(c, scene.display, Math.max(0, (sp - 0.3) / 0.7), W / 2, accentLineY + 50, W - 72, 36);
 
   // Bottom accent strip
   c.fillStyle = pal.accent + '22';
@@ -1559,23 +1588,24 @@ function drawMinimalFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
   c.textAlign = 'left';
   const qEndY = wrapCanvasText(c, qText, 36, 148, W - 72, 42);
 
-  // Answer — subdued color, slightly smaller
+  // Answer — subdued color, slightly smaller, word-by-word reveal
   c.fillStyle = pal.label + 'dd';
   c.font = '400 24px Inter, sans-serif';
   c.textAlign = 'left';
-  wrapCanvasText(c, scene.display, 36, qEndY + 32, W - 72, 34);
+  revealWrap(c, scene.display, Math.max(0, (sp - 0.3) / 0.7), 36, qEndY + 32, W - 72, 34);
 
   drawProgressFooter(c, W, H, sp, tp, pal, elapsed);
 }
 
 // ─── Main frame dispatcher ────────────────────────────────────────────────
 let videoLayout = 'qa';
+let themeLock = null; // null = auto-cycle SCENE_PALETTES, 0-6 = lock to one
 
 function drawVideoFrame(canvas, elapsed) {
   const W = canvas.width, H = canvas.height;
   const c   = canvas.getContext('2d');
   const idx = getCurrentSceneIdx(elapsed);
-  const pal = SCENE_PALETTES[idx % SCENE_PALETTES.length];
+  const pal = themeLock !== null ? SCENE_PALETTES[themeLock] : SCENE_PALETTES[idx % SCENE_PALETTES.length];
   const scene  = SCENES[idx];
   const timing = activeTimings[idx];
   const sp = timing ? Math.min(1, (elapsed - timing.start) / (timing.end - timing.start)) : 0;
@@ -1897,9 +1927,127 @@ function buildCards() {
   });
 }
 
+// ─── Color Theme Picker ───────────────────────────────────────────────────
+function buildThemePicker() {
+  const container = document.getElementById('themePicker');
+  if (!container) return;
+
+  const autoBtn = document.createElement('button');
+  autoBtn.textContent = 'Auto';
+  autoBtn.className = 'btn secondary';
+  autoBtn.id = 'themeAuto';
+  autoBtn.style.cssText = 'font-size:.7rem;padding:.18rem .6rem;border-radius:999px;';
+  autoBtn.onclick = () => { themeLock = null; updateThemePickerUI(-1); };
+  container.appendChild(autoBtn);
+
+  SCENE_PALETTES.forEach((pal, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'theme-swatch';
+    btn.style.background = pal.accent;
+    btn.title = ['Pink','Indigo','Green','Amber','Cyan','Red','Violet'][i];
+    btn.onclick = () => { themeLock = i; updateThemePickerUI(i); };
+    container.appendChild(btn);
+  });
+  updateThemePickerUI(-1);
+}
+
+function updateThemePickerUI(selected) {
+  const container = document.getElementById('themePicker');
+  if (!container) return;
+  const autoBtn = container.querySelector('#themeAuto');
+  if (autoBtn) autoBtn.style.borderColor = selected === -1 ? 'var(--p)' : 'var(--bd)';
+  container.querySelectorAll('.theme-swatch').forEach((btn, i) => {
+    btn.style.borderColor = i === selected ? '#fff' : 'transparent';
+    btn.style.transform = i === selected ? 'scale(1.25)' : '';
+  });
+}
+
+// ─── AI Script Generator ──────────────────────────────────────────────────
+let aiModels = [];
+
+async function loadAIModels() {
+  try {
+    const r = await fetch(`${PHONON_BASE}/api/models`);
+    const d = await r.json();
+    aiModels = d.models || [];
+    const sel = document.getElementById('aiModelSelect');
+    if (!sel) return;
+    if (aiModels.length) {
+      sel.innerHTML = aiModels.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
+    } else {
+      sel.innerHTML = '<option value="">No chat models found</option>';
+    }
+  } catch { /* Phonon offline — handled by health check */ }
+}
+
+async function generateAIScript() {
+  const topic = (document.getElementById('aiTopicInput').value || '').trim();
+  if (!topic) { alert('Enter a topic first (e.g. "Redis caching" or "iOS SwiftUI tips").'); return; }
+  const model = document.getElementById('aiModelSelect').value;
+  if (!model) { alert('No chat model selected. Run a non-phonon model in Ollama (e.g. llama3, mistral).'); return; }
+
+  const btn = document.getElementById('btnAIGenerate');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating…';
+
+  const prompt = `Write a YouTube Shorts educational script about "${topic}" using this EXACT markdown format. Respond with ONLY the markdown — no preamble, no explanation.
+
+# [Short catchy title about ${topic}]
+
+## Hook
+[1-2 sentence attention-grabbing opening. Use a surprising fact or bold claim.]
+> [Same text, cleaned for text-to-speech: spell out acronyms, no special symbols]
+
+## Q1: [First key question about ${topic}]
+[2-3 sentence clear, educational answer]
+
+## Q2: [Second key question]
+[2-3 sentence clear answer]
+
+## Q3: [Third key question]
+[2-3 sentence clear answer]
+
+## Q4: [Fourth key question]
+[2-3 sentence clear answer]
+
+## Q5: [Fifth key question]
+[2-3 sentence clear answer]
+
+## Call to Action
+[Short engaging follow/subscribe message relevant to ${topic}]
+> [Clean TTS version]
+
+Rules: exactly 7 scenes (Hook + Q1-Q5 + Call to Action). Each answer 2-3 sentences max. Only add > TTS lines when display text has symbols or abbreviations that sound bad read aloud.`;
+
+  try {
+    const r = await fetch(`${PHONON_BASE}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: prompt, model }),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.error || `HTTP ${r.status}`);
+    }
+    const d = await r.json();
+    const raw = d.text || '';
+    const mdStart = raw.indexOf('#');
+    document.getElementById('mdInput').value = mdStart >= 0 ? raw.slice(mdStart) : raw;
+    setEditorStatus(`AI script for "${topic}" generated — click Load Scenes to continue.`);
+    document.getElementById('sceneCountBadge').textContent = '0 scenes';
+  } catch (err) {
+    alert('AI generation failed: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ Generate Script';
+  }
+}
+
 // ─── Init ──────────────────────────────────────────────────────────────────
 document.getElementById('mdInput').value = EXAMPLE_MD;
 buildCards();
+buildThemePicker();
+loadAIModels();
 checkHealth();
 setInterval(checkHealth, 30000);
 </script>
