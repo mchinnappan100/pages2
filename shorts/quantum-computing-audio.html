@@ -141,6 +141,17 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
 .ai-label{font-size:.78rem;font-weight:700;color:var(--p2);white-space:nowrap}
 .theme-swatch{width:22px;height:22px;border-radius:50%;border:2px solid transparent;cursor:pointer;flex-shrink:0;transition:border-color .15s,transform .1s;padding:0}
 .theme-swatch:hover{transform:scale(1.2)}
+
+/* YOUTUBE METADATA */
+.meta-box{background:var(--sf);border:1px solid rgba(6,182,212,.3);border-radius:14px;padding:1rem 1.2rem;display:none}
+.meta-box.visible{display:block}
+.meta-box h3{font-size:.88rem;font-weight:700;color:#67e8f9;margin-bottom:.75rem}
+.meta-toolbar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.8rem}
+.meta-field{margin-bottom:.75rem}
+.meta-field label{display:block;font-size:.74rem;font-weight:700;color:var(--tm);text-transform:uppercase;letter-spacing:.05em;margin-bottom:.3rem}
+.meta-field textarea{width:100%;background:var(--bg);color:var(--t1);border:1px solid var(--bd);border-radius:8px;padding:.6rem .8rem;font-size:.82rem;line-height:1.6;resize:vertical;font-family:inherit}
+.meta-field textarea:focus{outline:none;border-color:var(--cyan)}
+.meta-copy-row{display:flex;justify-content:flex-end;margin-top:.3rem}
 </style>
 </head>
 <body>
@@ -191,6 +202,8 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
         <option value="soql">🔍 Salesforce SOQL Q&amp;A (10)</option>
         <option value="postgres">🐘 PostgreSQL Q&amp;A (10)</option>
         <option value="sqlite">🗃 SQLite Q&amp;A (10)</option>
+        <option value="mech_interp">🔬 LLM Interpretability &amp; Safety (10)</option>
+        <option value="ear_infection">👂 Ear Infections in Young Kids (10)</option>
       </select>
     </div>
     <div class="ai-toolbar">
@@ -228,6 +241,10 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
       <option value="Easton">Easton</option>
       <option value="Freya">Freya</option>
     </select>
+    <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2);white-space:nowrap" title="Read the question aloud before the answer (only for Q&A scenes). Changing this clears cached audio.">
+      <input type="checkbox" id="speakQuestionsToggle" onchange="setSpeakQuestions(this.checked)" style="width:14px;height:14px;accent-color:var(--cyan)">
+      ❓ Speak questions
+    </label>
     <button class="btn" id="btnAll" onclick="generateAll()" disabled>▶ Generate All Scenes</button>
     <button class="btn secondary" id="btnStop" onclick="stopAll()" disabled>⏹ Stop</button>
     <button class="btn ok" id="btnStitch" onclick="stitchAll()" disabled>⬇ Stitch All → WAV</button>
@@ -257,6 +274,36 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
       <button class="btn ok" id="btnDlStitchWav">⬇ WAV</button>
       <button class="btn secondary" id="btnDlStitchMp3">⬇ MP3</button>
       <button class="btn secondary" id="btnExportSRT" onclick="exportSRT()">📄 SRT</button>
+    </div>
+  </div>
+
+  <!-- YOUTUBE METADATA -->
+  <div class="sh cyan" style="margin-top:2rem">YouTube Metadata</div>
+  <div class="meta-box visible" id="metaBox">
+    <h3>🎯 Generate hashtags, tags &amp; description from your script</h3>
+    <div class="meta-toolbar">
+      <select id="metaModelSelect" style="font-size:.78rem;background:var(--sf2);color:var(--t1);border:1px solid var(--bd);border-radius:6px;padding:.35rem .6rem">
+        <option value="">Loading models…</option>
+      </select>
+      <button class="btn" id="btnGenMeta" onclick="generateYTMeta()" style="font-size:.78rem;padding:.35rem .9rem">✨ Generate</button>
+      <span id="metaStatus" style="font-size:.78rem;color:var(--tm)">Load a script and click Generate</span>
+    </div>
+    <div id="metaResults" style="display:none">
+      <div class="meta-field">
+        <label>Hashtags</label>
+        <textarea id="metaHashtags" rows="2" readonly></textarea>
+        <div class="meta-copy-row"><button class="btn secondary" onclick="copyMeta('metaHashtags','Hashtags')" style="font-size:.74rem;padding:.2rem .6rem">📋 Copy</button></div>
+      </div>
+      <div class="meta-field">
+        <label>Tags <span style="font-weight:400;text-transform:none">(paste into YouTube Tags field)</span></label>
+        <textarea id="metaTags" rows="2" readonly></textarea>
+        <div class="meta-copy-row"><button class="btn secondary" onclick="copyMeta('metaTags','Tags')" style="font-size:.74rem;padding:.2rem .6rem">📋 Copy</button></div>
+      </div>
+      <div class="meta-field">
+        <label>Description</label>
+        <textarea id="metaDesc" rows="7" readonly></textarea>
+        <div class="meta-copy-row"><button class="btn secondary" onclick="copyMeta('metaDesc','Description')" style="font-size:.74rem;padding:.2rem .6rem">📋 Copy</button></div>
+      </div>
     </div>
   </div>
 
@@ -293,6 +340,21 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
           <label class="btn secondary" title="Upload a logo PNG/SVG to overlay on video" style="cursor:pointer;font-size:.74rem;padding:.2rem .55rem">🖼 Logo<input type="file" id="logoFileInput" accept="image/*" onchange="loadLogoFile(this)" style="display:none"></label>
           <button class="btn danger" id="btnClearLogo" onclick="clearLogo()" style="font-size:.74rem;padding:.2rem .5rem;display:none">✕</button>
           <span id="logoFileName" style="font-size:.73rem;color:var(--tm)"></span>
+        </div>
+        <div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2)">
+            <input type="checkbox" id="waveformToggle" checked onchange="showWaveform=this.checked" style="width:14px;height:14px;accent-color:var(--cyan)">
+            🎵 Waveform viz
+          </label>
+          <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2)" title="When on, the spoken audio matches exactly what is shown on screen (ignores > TTS lines)">
+            <input type="checkbox" id="syncTTSToggle" onchange="syncDisplayTTS=this.checked;renderSceneList()" style="width:14px;height:14px;accent-color:var(--cyan)">
+            🔤 Sync display &amp; audio
+          </label>
+          <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2)" title="Show all answer text at once instead of word-by-word streaming">
+            <input type="checkbox" id="instantTextToggle" onchange="instantText=this.checked" style="width:14px;height:14px;accent-color:var(--cyan)">
+            ⚡ Instant text
+          </label>
+
         </div>
         <div>
           <button class="btn secondary" id="btnPreviewVideo" onclick="startPreview()">👁 Preview</button>
@@ -976,6 +1038,84 @@ Follow for one database tip a day — and drop a 🗃 if SQLite is powering your
 > Follow for one database tip a day, and drop a file cabinet emoji if SQLite is powering your app!
 `,
 
+ear_infection: `# Ear Infections in Young Kids Q&A
+
+## Hook
+10 questions every parent should know about ear infections in young children. Let's go!
+
+## Q1: What is an ear infection?
+An ear infection happens when bacteria or viruses cause inflammation and fluid buildup in the middle ear, the small space behind the eardrum. It is one of the most common reasons parents bring young children to the doctor.
+
+## Q2: How do I know if my child has an ear infection?
+Young children cannot always describe the pain, but common signs include tugging or pulling at the ear, unusual fussiness, trouble sleeping, and crying more than usual. Fever, difficulty hearing, and fluid draining from the ear are also warning signs.
+
+## Q3: Why are young children more prone to ear infections?
+Children under five have shorter and more horizontal Eustachian tubes than adults. This makes it easier for bacteria and fluid from the throat to travel up into the middle ear and get trapped there.
+
+## Q4: Are ear infections contagious?
+The ear infection itself is not contagious, but the cold or respiratory virus that often triggers it can spread between children. Good hand washing and keeping sick children away from others helps reduce the risk.
+
+## Q5: When should I take my child to the doctor?
+See a doctor if your child has ear pain for more than a day, a fever above 102 degrees Fahrenheit, or is younger than six months with any ear symptoms. Any fluid draining from the ear also warrants a prompt visit.
+
+## Q6: How are ear infections treated?
+Many mild ear infections in children older than two clear up on their own within a few days. When antibiotics are needed, amoxicillin is typically the first choice. Always complete the full course even if your child feels better.
+
+## Q7: Can I ease my child's discomfort at home?
+Yes. A warm compress held gently against the ear can relieve pain. Over-the-counter pain relievers like acetaminophen or ibuprofen are safe for most children when dosed correctly by weight. Never give aspirin to a child.
+
+## Q8: Does putting anything in the ear help?
+Do not put oil, cotton swabs, or any object inside your child's ear canal without a doctor's guidance. The ear canal and eardrum are delicate, and home remedies can cause more harm than good.
+
+## Q9: How can I help prevent ear infections?
+Breastfeeding for at least six months, keeping your child's vaccinations up to date, and avoiding secondhand smoke all reduce the risk. Feeding babies in an upright position rather than lying flat also helps prevent fluid pooling near the Eustachian tube.
+
+## Q10: When should I worry about repeated ear infections?
+If your child has three or more ear infections in six months, or four in a year, ask your doctor about a referral to an ear, nose, and throat specialist. Repeated infections can affect hearing and speech development if left unaddressed.
+
+## Call to Action
+Follow for more child health tips every day, and drop an ear emoji if this helped you understand your little one better!
+`,
+
+mech_interp: `# LLM Interpretability & AI Safety Q&A
+
+## Hook
+10 questions about how AI really works inside, and whether we can make it safe. Let's go!
+
+## Q1: What is mechanistic interpretability?
+Mechanistic interpretability studies how neural networks compute their outputs internally. Instead of observing what a model says, researchers investigate the neurons, features, and circuits driving its behaviour.
+
+## Q2: Does an LLM really understand language?
+An LLM learns statistical patterns from vast amounts of text. Its internal representations can capture concepts, relationships, and context. Whether this counts as genuine understanding remains an open scientific and philosophical question.
+
+## Q3: What are features in a neural network?
+Features are meaningful patterns captured in network activations. A feature might represent a programming concept, a mathematical operation, or a sentiment. Features are rarely single neurons — they are typically distributed across many.
+
+## Q4: What is superposition?
+Superposition occurs when a network encodes more features than it has dimensions by overlapping representations. This makes interpretation difficult because individual neurons participate in representing multiple concepts simultaneously.
+
+## Q5: What are attention heads really doing?
+Attention heads compute relationships between tokens and decide which information to use when processing each one. Different heads specialise — tracking references, identifying syntax, or combining long-range context.
+
+## Q6: What is a neural network circuit?
+A circuit is a set of interconnected components — features, attention heads, and MLP layers — that together perform a specific computation. Studying circuits lets researchers explain how particular behaviours emerge from network internals.
+
+## Q7: Can we detect AI deception using interpretability?
+Researchers can probe internal representations for signals associated with deceptive outputs. But a suspicious activation pattern is not proof of deception. Reliable detection requires causal experiments and validation across diverse situations.
+
+## Q8: What happens inside an LLM when it refuses a harmful request?
+Refusals emerge from distributed computations involving learned features and network pathways. Researchers can locate refusal-related circuits and test how interventions shift behaviour, but there is no single refusal neuron.
+
+## Q9: Can we edit AI behaviour by modifying internal features?
+Yes. Activation steering, feature ablation, and representation editing can all shift model behaviour. But modifying one feature often causes unintended effects elsewhere, so targeted edits do not automatically produce reliable safety.
+
+## Q10: Will mechanistic interpretability make AI safe?
+Interpretability is a powerful tool. It can surface dangerous behaviours, explain failures, and guide alignment research. But it cannot guarantee safety alone. It must be paired with evaluations, monitoring, and rigorous engineering.
+
+## Call to Action
+Follow for one AI research concept a day, and drop a microscope emoji if you want to understand what really happens inside an LLM!
+`,
+
 };
 
 function loadSample(key) {
@@ -1048,7 +1188,11 @@ async function generateScene(i) {
   const voice = document.getElementById('globalVoice').value;
   setSceneStatus(i, 'busy', 'Generating…');
   try {
-    const blob = await generateWav(scene.tts, voice);
+    const bodyText = syncDisplayTTS ? scene.display : scene.tts;
+    const spokenText = (speakQuestions && scene.label.includes('?'))
+      ? scene.label + ' ' + bodyText
+      : bodyText;
+    const blob = await generateWav(spokenText, voice);
     state[i].blob = blob;
     state[i].url  = URL.createObjectURL(blob);
     state[i].status = 'done';
@@ -1250,7 +1394,8 @@ function wrapCanvasText(ctx2d, text, cx, y, maxW, lineH) {
 
 // Progressive word-by-word reveal (progress 0→1)
 function revealWrap(ctx2d, text, progress, cx, y, maxW, lineH) {
-  if (progress <= 0) return y + lineH;
+  if (!instantText && progress <= 0) return y + lineH;
+  if (instantText) return wrapCanvasText(ctx2d, text, cx, y, maxW, lineH);
   const words = text.split(' ');
   const count = Math.max(1, Math.ceil(Math.min(1, progress) * words.length));
   return wrapCanvasText(ctx2d, words.slice(0, count).join(' '), cx, y, maxW, lineH);
@@ -1701,8 +1846,24 @@ function drawWideQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
 
 // ─── Main frame dispatcher ────────────────────────────────────────────────
 let videoLayout = 'qa';
-let themeLock = null; // null = auto-cycle SCENE_PALETTES, 0-6 = lock to one
-let videoFormat = 'shorts'; // 'shorts' (9:16, 540×960) | 'video' (16:9, 1280×720)
+let themeLock = null;
+let videoFormat = 'shorts';
+let activeAnalyser = null;
+let showWaveform = true;
+let syncDisplayTTS = false;
+let instantText = false;
+let speakQuestions = false;
+
+function setSpeakQuestions(val) {
+  speakQuestions = val;
+  // Invalidate cached audio so stale blobs don't play with wrong text
+  state.forEach((s, i) => {
+    if (s.url) URL.revokeObjectURL(s.url);
+    state[i] = { blob: null, url: null, status: 'idle' };
+  });
+  buildCards();
+  if (val) setProgress(0, 0, 'Speak questions on — regenerate audio to include questions.');
+}
 
 function getFormatDimensions() {
   return videoFormat === 'video' ? { w: 1280, h: 720 } : { w: 540, h: 960 };
@@ -1718,6 +1879,40 @@ function setVideoFormat(fmt) {
     canvas.style.width = '160px'; canvas.style.maxWidth = '';
     const { w: cW, h: cH } = getFormatDimensions();
   canvas.width = cW; canvas.height = cH;
+  }
+}
+
+// ─── Animated waveform visualizer ────────────────────────────────────────
+function drawWaveformBars(c, W, H, pal) {
+  if (!showWaveform) return;
+  let values;
+  if (activeAnalyser) {
+    const data = new Uint8Array(activeAnalyser.frequencyBinCount);
+    activeAnalyser.getByteFrequencyData(data);
+    values = data;
+  } else {
+    // Static shimmer when no audio is playing (preview idle)
+    values = new Uint8Array(32).map((_, i) => Math.floor(60 + 40 * Math.sin(Date.now() / 300 + i)));
+  }
+
+  const bars = 28;
+  const barW = Math.max(4, Math.round(W / 70));
+  const gap  = Math.max(2, Math.round(barW * 0.45));
+  const totalW = bars * (barW + gap) - gap;
+  const startX = (W - totalW) / 2;
+  const maxH   = Math.round(H * 0.045); // ~4.5% of frame height
+  const baseY  = H - 118;               // sits above the progress bar
+
+  for (let i = 0; i < bars; i++) {
+    const di  = Math.floor(i / bars * values.length);
+    const val = values[di] / 255;
+    const bh  = Math.max(2, val * maxH);
+    const a   = Math.round((0.3 + val * 0.7) * 230).toString(16).padStart(2, '0');
+    c.fillStyle = pal.accent + a;
+    const x = startX + i * (barW + gap);
+    c.beginPath();
+    c.roundRect(x, baseY - bh, barW, bh, Math.min(2, barW / 2));
+    c.fill();
   }
 }
 
@@ -1749,6 +1944,7 @@ function drawVideoFrame(canvas, elapsed) {
     drawQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
   }
   c.restore();
+  drawWaveformBars(c, W, H, pal);
   drawBrandingOverlay(c, W);
 }
 
@@ -1776,8 +1972,12 @@ async function startVideoRecord() {
   const streamDest = audioCtx.createMediaStreamDestination();
   const src = audioCtx.createBufferSource();
   src.buffer = audioBuf;
+  const analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 64;
+  src.connect(analyser);
   src.connect(streamDest);
   src.connect(audioCtx.destination);
+  activeAnalyser = analyser;
 
   if (bgMusicBuffer) {
     const musicSrc = audioCtx.createBufferSource();
@@ -1805,6 +2005,7 @@ async function startVideoRecord() {
     document.getElementById('recIndicator').classList.remove('active');
     document.getElementById('btnRecordVideo').disabled = false;
     document.getElementById('btnStopVideo').disabled = true;
+    activeAnalyser = null;
     audioCtx.close();
   };
 
@@ -1859,7 +2060,11 @@ async function startPreview() {
   const audioBuf = await previewAudioCtx.decodeAudioData(ab);
   const src = previewAudioCtx.createBufferSource();
   src.buffer = audioBuf;
+  const previewAnalyser = previewAudioCtx.createAnalyser();
+  previewAnalyser.fftSize = 64;
+  src.connect(previewAnalyser);
   src.connect(previewAudioCtx.destination);
+  activeAnalyser = previewAnalyser;
 
   if (bgMusicBuffer) {
     const musicSrc = previewAudioCtx.createBufferSource();
@@ -1894,6 +2099,7 @@ async function startPreview() {
 
 function stopPreview() {
   previewActive = false;
+  activeAnalyser = null;
   if (previewAnimFrame) { cancelAnimationFrame(previewAnimFrame); previewAnimFrame = null; }
   if (previewAudioCtx) { previewAudioCtx.close(); previewAudioCtx = null; }
   const btn = document.getElementById('btnPreviewVideo');
@@ -2024,7 +2230,16 @@ function buildCards() {
     card.className = 'scene-card';
     card.dataset.scene = i;
     const preview = scene.display.length > 60 ? scene.display.slice(0, 57) + '…' : scene.display;
-    const ttsNote = scene.tts !== scene.display ? `TTS: ${escHtml(scene.tts.slice(0, 80))}${scene.tts.length > 80 ? '…' : ''}` : 'TTS: same as display text';
+    const bodyText = syncDisplayTTS ? scene.display : scene.tts;
+    const hasQPrefix = speakQuestions && scene.label.includes('?');
+    const fullSpoken = hasQPrefix ? scene.label + ' ' + bodyText : bodyText;
+    const ttsNote = hasQPrefix
+      ? `Audio: ${escHtml(fullSpoken.slice(0, 90))}${fullSpoken.length > 90 ? '…' : ''}`
+      : syncDisplayTTS
+        ? 'Audio: synced to display text'
+        : scene.tts !== scene.display
+          ? `TTS: ${escHtml(scene.tts.slice(0, 80))}${scene.tts.length > 80 ? '…' : ''}`
+          : 'TTS: same as display text';
     const safeLabel = scene.label.toLowerCase().replace(/[^a-z0-9]/g, '-');
     card.innerHTML = `
       <div class="scene-header">
@@ -2126,10 +2341,10 @@ async function loadAIModels() {
     const opts = aiModels.length
       ? aiModels.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('')
       : '<option value="">No chat models found</option>';
-    const sel1 = document.getElementById('aiModelSelect');
-    const sel2 = document.getElementById('urlModelSelect');
-    if (sel1) sel1.innerHTML = opts;
-    if (sel2) sel2.innerHTML = opts;
+    ['aiModelSelect','urlModelSelect','metaModelSelect'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = opts;
+    });
   } catch { /* Phonon offline — handled by health check */ }
 }
 
@@ -2194,6 +2409,86 @@ Rules: exactly 7 scenes (Hook + Q1-Q5 + Call to Action). Each answer 2-3 sentenc
     btn.disabled = false;
     btn.textContent = '✨ Generate Script';
   }
+}
+
+// ─── YouTube Metadata Generator ───────────────────────────────────────────
+async function generateYTMeta() {
+  if (!SCENES.length) { alert('Load a script first — the metadata is generated from your scenes.'); return; }
+  const model = document.getElementById('metaModelSelect').value;
+  if (!model) { alert('Select a chat model from the dropdown.'); return; }
+
+  const btn = document.getElementById('btnGenMeta');
+  const statusEl = document.getElementById('metaStatus');
+  btn.disabled = true; btn.textContent = '⏳ Generating…';
+  statusEl.textContent = '';
+
+  // Build script summary for the prompt
+  const title = document.title.replace(' — Audio Studio','').trim() || 'Short Video';
+  const scriptLines = SCENES.map((s, i) =>
+    `Scene ${i + 1} — ${s.label}:\n${s.display}`
+  ).join('\n\n');
+
+  const prompt = `Given this YouTube Shorts video script, generate YouTube metadata. Respond ONLY in this exact format with no extra text:
+
+HASHTAGS:
+[10-15 hashtags starting with #, space-separated, relevant to the topic]
+
+TAGS:
+[25-35 comma-separated tags, no #, mix of broad and specific terms YouTube users search for]
+
+DESCRIPTION:
+[3-4 short paragraphs: (1) hook sentence about what viewers will learn, (2) quick summary of what's covered in the video, (3) brief note about the channel/series, (4) call to action to like, subscribe, comment]
+
+[repeat the hashtags at the very end of the description]
+
+--- SCRIPT ---
+Title: ${title}
+
+${scriptLines}`;
+
+  try {
+    const r = await fetch(`${PHONON_BASE}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: prompt, model }),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.error || `HTTP ${r.status}`);
+    }
+    const data = await r.json();
+    const raw = data.text || '';
+
+    // Parse sections
+    const extract = (label, nextLabel) => {
+      const start = raw.indexOf(label + ':');
+      if (start < 0) return '';
+      const end = nextLabel ? raw.indexOf(nextLabel + ':', start + label.length) : raw.length;
+      return raw.slice(start + label.length + 1, end < 0 ? raw.length : end).trim();
+    };
+
+    document.getElementById('metaHashtags').value = extract('HASHTAGS', 'TAGS');
+    document.getElementById('metaTags').value     = extract('TAGS', 'DESCRIPTION');
+    document.getElementById('metaDesc').value     = extract('DESCRIPTION', null);
+    document.getElementById('metaResults').style.display = '';
+    statusEl.textContent = '✓ Generated';
+  } catch (err) {
+    statusEl.textContent = '✗ ' + err.message;
+    alert('Metadata generation failed: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '✨ Generate';
+  }
+}
+
+async function copyMeta(fieldId, label) {
+  const el = document.getElementById(fieldId);
+  if (!el || !el.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(el.value);
+    const btns = document.querySelectorAll(`[onclick*="${fieldId}"]`);
+    btns.forEach(b => { const o = b.textContent; b.textContent = `✓ ${label} copied!`; b.disabled = true;
+      setTimeout(() => { b.textContent = o; b.disabled = false; }, 1600); });
+  } catch { alert('Copy failed — select the text manually.'); }
 }
 
 // ─── Thumbnail Export ─────────────────────────────────────────────────────
