@@ -328,6 +328,7 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
             <option value="qa">Q&amp;A Split</option>
             <option value="bold">Bold Statement</option>
             <option value="minimal">Minimal</option>
+            <option value="image">🖼 Image + Audio</option>
           </select>
         </div>
         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
@@ -461,7 +462,8 @@ function loadScenes() {
   }
 
   SCENES = scenes.map((s, i) => ({ num: i + 1, cls: COLOR_CLASSES[i % COLOR_CLASSES.length], ...s }));
-  state  = SCENES.map(() => ({ blob: null, url: null, status: 'idle' }));
+  state       = SCENES.map(() => ({ blob: null, url: null, status: 'idle' }));
+  sceneImages = new Array(scenes.length).fill(null);
   stitchedBlob = null;
   document.title = title + ' — Audio Studio';
 
@@ -1846,6 +1848,44 @@ function drawWideQAFrame(c, W, H, elapsed, idx, pal, scene, sp, tp) {
 
 // ─── Main frame dispatcher ────────────────────────────────────────────────
 let videoLayout = 'qa';
+let sceneImages = [];   // Image objects keyed by scene index
+
+function assignSceneImage(i, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    sceneImages[i] = img;
+    // Update thumbnail in scene card
+    const thumb = document.getElementById(`sc-img-thumb-${i}`);
+    if (thumb) { thumb.src = url; thumb.style.display = 'block'; }
+    const lbl = document.getElementById(`sc-img-lbl-${i}`);
+    if (lbl) lbl.textContent = file.name.length > 18 ? file.name.slice(0,15)+'…' : file.name;
+  };
+  img.src = url;
+}
+
+function drawImageFrame(c, W, H, img) {
+  c.fillStyle = '#000';
+  c.fillRect(0, 0, W, H);
+  if (!img) {
+    // Placeholder when no image is assigned
+    c.fillStyle = '#0d0d1f';
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    c.font = `bold ${Math.round(W * 0.045)}px Inter,system-ui,sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('No image assigned', W / 2, H / 2);
+    return;
+  }
+  // Cover-fit: scale so image fills the canvas, centred
+  const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const dw = img.naturalWidth  * scale;
+  const dh = img.naturalHeight * scale;
+  c.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
 let themeLock = null;
 let videoFormat = 'shorts';
 let activeAnalyser = null;
@@ -1934,6 +1974,8 @@ function drawVideoFrame(canvas, elapsed) {
     drawHookFrame(c, W, H, elapsed, pal, scene, sp, tp);
   } else if (isLast) {
     drawCtaFrame(c, W, H, elapsed, pal, scene, sp, tp);
+  } else if (videoLayout === 'image') {
+    drawImageFrame(c, W, H, sceneImages[idx] || null);
   } else if (videoLayout === 'bold') {
     drawBoldFrame(c, W, H, elapsed, idx, pal, scene, sp, tp);
   } else if (videoLayout === 'minimal') {
@@ -2263,7 +2305,12 @@ function buildCards() {
             onclick="dlBlob(state[${i}].blob,'scene-${i+1}-${safeLabel}.wav')">⬇ WAV</button>
           <button class="btn btn-dl-mp3 secondary" disabled
             onclick="(async()=>{this.textContent='⏳';const m=await convertToMp3(state[${i}].blob);dlBlob(m,'scene-${i+1}.mp3');this.textContent='⬇ MP3';})()">⬇ MP3</button>
+          <label class="btn secondary" title="Assign infographic image for this scene (used in Image+Audio layout)" style="cursor:pointer;font-size:.74rem;padding:.2rem .55rem">
+            🖼 Image<input type="file" accept="image/*" onchange="assignSceneImage(${i},this)" style="display:none">
+          </label>
+          <span id="sc-img-lbl-${i}" style="font-size:.7rem;color:var(--tm);align-self:center"></span>
         </div>
+        <img id="sc-img-thumb-${i}" src="" alt="" style="display:none;max-height:60px;border-radius:6px;border:1px solid var(--bd);margin-top:.35rem;object-fit:cover">
         <div class="audio-wrap">
           <audio controls></audio>
           <canvas class="waveform"></canvas>
