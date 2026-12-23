@@ -342,6 +342,21 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
           <button class="btn danger" id="btnClearLogo" onclick="clearLogo()" style="font-size:.74rem;padding:.2rem .5rem;display:none">✕</button>
           <span id="logoFileName" style="font-size:.73rem;color:var(--tm)"></span>
         </div>
+        <!-- Auto-embed images -->
+        <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
+          <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2)" title="Select all scene images at once — they are sorted by filename and assigned to scenes in order">
+            <input type="checkbox" id="autoEmbedToggle" onchange="toggleAutoEmbed(this.checked)" style="width:14px;height:14px;accent-color:var(--cyan)">
+            🖼 Auto-embed images
+          </label>
+          <span id="autoEmbedControls" style="display:none;align-items:center;gap:.5rem;flex-wrap:wrap">
+            <label class="btn secondary" style="cursor:pointer;font-size:.74rem;padding:.2rem .6rem" title="Pick a folder of scene images — files sorted by name → assigned to scenes in order">
+              📂 Select folder…<input type="file" id="autoImgInput" accept="image/*" multiple webkitdirectory onchange="autoEmbedImages(this)" style="display:none">
+            </label>
+            <span id="autoEmbedStatus" style="font-size:.73rem;color:var(--tm)"></span>
+            <button class="btn danger" id="autoEmbedClear" onclick="clearAutoImages()" style="font-size:.73rem;padding:.2rem .5rem;display:none">✕ Clear all</button>
+          </span>
+        </div>
+
         <div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;font-size:.78rem;color:var(--t2)">
             <input type="checkbox" id="waveformToggle" checked onchange="showWaveform=this.checked" style="width:14px;height:14px;accent-color:var(--cyan)">
@@ -464,6 +479,13 @@ function loadScenes() {
   SCENES = scenes.map((s, i) => ({ num: i + 1, cls: COLOR_CLASSES[i % COLOR_CLASSES.length], ...s }));
   state       = SCENES.map(() => ({ blob: null, url: null, status: 'idle' }));
   sceneImages = new Array(scenes.length).fill(null);
+  // Reset auto-embed state
+  const autoStatus = document.getElementById('autoEmbedStatus');
+  if (autoStatus) autoStatus.textContent = '';
+  const autoClear = document.getElementById('autoEmbedClear');
+  if (autoClear) autoClear.style.display = 'none';
+  const autoInp = document.getElementById('autoImgInput');
+  if (autoInp) autoInp.value = '';
   stitchedBlob = null;
   document.title = title + ' — Audio Studio';
 
@@ -1864,6 +1886,65 @@ function assignSceneImage(i, input) {
     if (lbl) lbl.textContent = file.name.length > 18 ? file.name.slice(0,15)+'…' : file.name;
   };
   img.src = url;
+}
+
+function toggleAutoEmbed(on) {
+  const wrap = document.getElementById('autoEmbedControls');
+  wrap.style.display = on ? 'flex' : 'none';
+  if (!on) clearAutoImages();
+}
+
+function autoEmbedImages(input) {
+  // Filter to image files only (webkitdirectory may include .DS_Store etc.)
+  const files = Array.from(input.files)
+    .filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name));
+  if (!files.length) return;
+
+  // Sort by filename so 00_hook.png → scene 0, 01_problem.png → scene 1, etc.
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+  const total = SCENES.length;
+  let loaded = 0;
+
+  files.forEach((file, i) => {
+    if (i >= total) return;           // more files than scenes — ignore extras
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      sceneImages[i] = img;
+      loaded++;
+
+      // Update per-scene thumbnail and label
+      const thumb = document.getElementById(`sc-img-thumb-${i}`);
+      if (thumb) { thumb.src = url; thumb.style.display = 'block'; }
+      const lbl = document.getElementById(`sc-img-lbl-${i}`);
+      if (lbl) lbl.textContent = file.name.length > 18 ? file.name.slice(0,15)+'…' : file.name;
+
+      // Update status badge when all files have loaded
+      const assigned = sceneImages.filter(Boolean).length;
+      const status = document.getElementById('autoEmbedStatus');
+      if (status) status.textContent = `${assigned} / ${SCENES.length} scenes`;
+      const clrBtn = document.getElementById('autoEmbedClear');
+      if (clrBtn) clrBtn.style.display = 'inline-flex';
+    };
+    img.src = url;
+  });
+}
+
+function clearAutoImages() {
+  sceneImages = new Array(SCENES.length).fill(null);
+  SCENES.forEach((_, i) => {
+    const thumb = document.getElementById(`sc-img-thumb-${i}`);
+    if (thumb) { thumb.src = ''; thumb.style.display = 'none'; }
+    const lbl = document.getElementById(`sc-img-lbl-${i}`);
+    if (lbl) lbl.textContent = '';
+  });
+  const inp = document.getElementById('autoImgInput');
+  if (inp) inp.value = '';
+  const status = document.getElementById('autoEmbedStatus');
+  if (status) status.textContent = '';
+  const clrBtn = document.getElementById('autoEmbedClear');
+  if (clrBtn) clrBtn.style.display = 'none';
 }
 
 function drawImageFrame(c, W, H, img) {
