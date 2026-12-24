@@ -152,6 +152,18 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
 .meta-field textarea{width:100%;background:var(--bg);color:var(--t1);border:1px solid var(--bd);border-radius:8px;padding:.6rem .8rem;font-size:.82rem;line-height:1.6;resize:vertical;font-family:inherit}
 .meta-field textarea:focus{outline:none;border-color:var(--cyan)}
 .meta-copy-row{display:flex;justify-content:flex-end;margin-top:.3rem}
+/* ── Toast notification ── */
+#toastNotif {
+  position: fixed; bottom: 1.6rem; right: 1.6rem; z-index: 9999;
+  background: #166534; color: #bbf7d0;
+  padding: .6rem 1.1rem; border-radius: 10px;
+  font-size: .85rem; font-weight: 600;
+  box-shadow: 0 4px 18px rgba(0,0,0,.45);
+  opacity: 0; transform: translateY(12px);
+  transition: opacity .25s, transform .25s;
+  pointer-events: none;
+}
+#toastNotif.show { opacity: 1; transform: translateY(0); }
 </style>
 </head>
 <body>
@@ -330,6 +342,18 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
             <option value="minimal">Minimal</option>
             <option value="image">🖼 Image + Audio</option>
           </select>
+          <label style="font-size:.78rem;color:var(--t2);margin-left:.4rem">Image style:</label>
+          <select id="imgStylePicker" onchange="imageTransitionStyle=this.value" style="font-size:.78rem">
+            <option value="none">— None</option>
+            <option value="fade">Fade in</option>
+            <option value="slide-left">Slide from left</option>
+            <option value="slide-right">Slide from right</option>
+            <option value="slide-up">Slide up</option>
+            <option value="slide-down">Slide down</option>
+            <option value="zoom-in">Zoom in</option>
+            <option value="zoom-out">Zoom out</option>
+            <option value="ken-burns">Ken Burns</option>
+          </select>
         </div>
         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
           <label style="font-size:.78rem;color:var(--t2)">Theme:</label>
@@ -375,6 +399,10 @@ canvas.waveform{width:100%;height:48px;border-radius:8px;background:var(--sf2);d
         <div>
           <button class="btn secondary" id="btnPreviewVideo" onclick="startPreview()">👁 Preview</button>
           <button class="btn danger" id="btnStopPreview" onclick="stopPreview()" disabled style="margin-left:.4rem">⏹ Stop Preview</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap">
+          <button class="btn secondary" id="btnAllVB" onclick="generateAll()" style="font-size:.78rem">▶ Generate All Scenes</button>
+          <button class="btn ok" id="btnStitchVB" onclick="stitchAll()" style="font-size:.78rem">⬇ Stitch All → WAV</button>
         </div>
         <div>
           <button class="btn" id="btnRecordVideo" onclick="startVideoRecord()">▶ Generate &amp; Record</button>
@@ -1229,6 +1257,15 @@ async function generateScene(i) {
   }
 }
 
+let _toastTimer = null;
+function showToast(msg, durationMs = 2800) {
+  const el = document.getElementById('toastNotif');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), durationMs);
+}
+
 async function generateAll() {
   if (!SCENES.length) return;
   stopRequested = false;
@@ -1242,6 +1279,7 @@ async function generateAll() {
   setProgress(SCENES.length, SCENES.length, stopRequested ? 'Stopped' : 'All done');
   document.getElementById('btnAll').disabled = false;
   document.getElementById('btnStop').disabled = true;
+  if (!stopRequested) showToast('✓ All scenes generated!');
 }
 
 function stopAll() {
@@ -1264,6 +1302,7 @@ async function stitchAll() {
     audio.src = url;
     box.classList.add('visible');
     drawWaveform(combined, document.getElementById('stitchWave'));
+    showToast('✓ Audio stitched — ready to record!');
     document.getElementById('btnDlStitchWav').onclick = () => dlBlob(combined, 'short-full.wav');
     document.getElementById('btnDlStitchMp3').onclick = async () => {
       document.getElementById('btnDlStitchMp3').textContent = '⏳';
@@ -1947,11 +1986,16 @@ function clearAutoImages() {
   if (clrBtn) clrBtn.style.display = 'none';
 }
 
-function drawImageFrame(c, W, H, img) {
+let imageTransitionStyle = 'none';
+
+// ease-out curve: fast start, decelerates to rest
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+function drawImageFrame(c, W, H, img, sp = 1) {
   c.fillStyle = '#000';
   c.fillRect(0, 0, W, H);
+
   if (!img) {
-    // Placeholder when no image is assigned
     c.fillStyle = '#0d0d1f';
     c.fillRect(0, 0, W, H);
     c.fillStyle = 'rgba(255,255,255,0.18)';
@@ -1961,11 +2005,86 @@ function drawImageFrame(c, W, H, img) {
     c.fillText('No image assigned', W / 2, H / 2);
     return;
   }
-  // Cover-fit: scale so image fills the canvas, centred
+
+  // Cover-fit base dimensions
   const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
   const dw = img.naturalWidth  * scale;
   const dh = img.naturalHeight * scale;
-  c.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  const ox = (W - dw) / 2;   // base x offset (centred)
+  const oy = (H - dh) / 2;   // base y offset (centred)
+
+  // Entrance progress: animation runs over first 30% of scene, then holds
+  const ENTRY = 0.30;
+  const ep = sp < ENTRY ? easeOut(sp / ENTRY) : 1;   // 0 → 1
+
+  c.save();
+
+  switch (imageTransitionStyle) {
+
+    case 'fade':
+      c.globalAlpha = ep;
+      c.drawImage(img, ox, oy, dw, dh);
+      break;
+
+    case 'slide-left': {
+      const offset = (1 - ep) * W;
+      c.drawImage(img, ox - offset, oy, dw, dh);
+      break;
+    }
+
+    case 'slide-right': {
+      const offset = (1 - ep) * W;
+      c.drawImage(img, ox + offset, oy, dw, dh);
+      break;
+    }
+
+    case 'slide-up': {
+      const offset = (1 - ep) * H;
+      c.drawImage(img, ox, oy + offset, dw, dh);
+      break;
+    }
+
+    case 'slide-down': {
+      const offset = (1 - ep) * H;
+      c.drawImage(img, ox, oy - offset, dw, dh);
+      break;
+    }
+
+    case 'zoom-in': {
+      const s = 0.6 + ep * 0.4;   // scale from 0.6 → 1.0
+      c.translate(W / 2, H / 2);
+      c.scale(s, s);
+      c.translate(-W / 2, -H / 2);
+      c.globalAlpha = ep;
+      c.drawImage(img, ox, oy, dw, dh);
+      break;
+    }
+
+    case 'zoom-out': {
+      const s = 1.4 - ep * 0.4;   // scale from 1.4 → 1.0
+      c.translate(W / 2, H / 2);
+      c.scale(s, s);
+      c.translate(-W / 2, -H / 2);
+      c.globalAlpha = Math.min(1, ep * 2);
+      c.drawImage(img, ox, oy, dw, dh);
+      break;
+    }
+
+    case 'ken-burns': {
+      // Push-in: zoom 1.0 → 1.15 while drifting left+up — no ctx transforms
+      const kbScale = 1 + sp * 0.15;
+      const kbX     = sp * W * 0.04;   // drift 4% of width
+      const kbY     = sp * H * 0.025;  // drift 2.5% of height
+      const sw = dw * kbScale, sh = dh * kbScale;
+      c.drawImage(img, W / 2 - sw / 2 - kbX, H / 2 - sh / 2 - kbY, sw, sh);
+      break;
+    }
+
+    default:
+      c.drawImage(img, ox, oy, dw, dh);
+  }
+
+  c.restore();
 }
 let themeLock = null;
 let videoFormat = 'shorts';
@@ -2052,7 +2171,7 @@ function drawVideoFrame(canvas, elapsed) {
 
   c.save();
   if (videoLayout === 'image') {
-    drawImageFrame(c, W, H, sceneImages[idx] || null);
+    drawImageFrame(c, W, H, sceneImages[idx] || null, sp);
   } else if (isFirst) {
     drawHookFrame(c, W, H, elapsed, pal, scene, sp, tp);
   } else if (isLast) {
@@ -2748,5 +2867,6 @@ loadAIModels();
 checkHealth();
 setInterval(checkHealth, 30000);
 </script>
+<div id="toastNotif"></div>
 </body>
 </html>
