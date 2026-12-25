@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HF Daily Papers → Short Script</title>
+<style>
+  :root {
+    --bg:#0d0d1f; --sf1:#111827; --sf2:#1e293b; --bd:#334155;
+    --t1:#f1f5f9; --t2:#94a3b8; --t3:#64748b; --tm:#475569;
+    --p:#6366f1; --p2:#4f46e5; --cyan:#06b6d4; --amber:#f59e0b;
+    --ok:#166534; --ok-t:#bbf7d0;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--t1);font-family:Inter,system-ui,sans-serif;
+       min-height:100vh;padding:1.5rem}
+  h1{font-size:1.4rem;font-weight:800;color:var(--cyan);margin-bottom:.25rem}
+  .sub{font-size:.82rem;color:var(--t3);margin-bottom:1.5rem}
+  .row{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:1.2rem}
+  input[type=date]{background:var(--sf2);color:var(--t1);border:1px solid var(--bd);
+    border-radius:8px;padding:.4rem .7rem;font-size:.88rem;outline:none}
+  .btn{font-family:inherit;font-size:.82rem;border-radius:8px;border:1px solid;
+       outline:none;cursor:pointer;padding:.45rem 1rem;font-weight:700;transition:all .15s}
+  .btn-p{background:var(--p);color:#fff;border-color:var(--p)}
+  .btn-p:hover{background:var(--p2);border-color:var(--p2)}
+  .btn-p:disabled{opacity:.4;cursor:not-allowed}
+  .btn-s{background:var(--sf2);color:var(--t2);border-color:var(--bd)}
+  .btn-s:hover{border-color:var(--p);color:var(--t1)}
+  .btn-ok{background:var(--ok);color:var(--ok-t);border-color:var(--ok)}
+  .btn-ok:hover{background:#14532d}
+  .btn-ok:disabled{opacity:.4;cursor:not-allowed}
+  .status{font-size:.82rem;color:var(--t3)}
+  .err{color:#fca5a5}
+  .papers{display:flex;flex-direction:column;gap:.6rem;margin-bottom:1.4rem}
+  .card{background:var(--sf1);border:1px solid var(--bd);border-radius:10px;
+        padding:.85rem 1rem;display:flex;gap:.85rem;align-items:flex-start}
+  .rank{font-size:1.1rem;font-weight:800;color:var(--p);min-width:1.6rem;text-align:right;
+        padding-top:.05rem}
+  .card-body{flex:1;min-width:0}
+  .card-title{font-size:.88rem;font-weight:700;color:var(--t1);margin-bottom:.25rem;
+              line-height:1.4}
+  .card-abstract{font-size:.77rem;color:var(--t2);line-height:1.5;
+                 display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .card-meta{font-size:.73rem;color:var(--t3);margin-top:.35rem;display:flex;gap:.8rem}
+  .upvote{color:var(--amber);font-weight:700}
+  .output-section{display:none}
+  .output-section.visible{display:block}
+  .out-row{display:flex;align-items:center;gap:.6rem;margin-bottom:.5rem}
+  .out-label{font-size:.82rem;font-weight:700;color:var(--cyan)}
+  textarea.out{width:100%;background:var(--sf2);color:var(--t1);border:1px solid var(--bd);
+    border-radius:8px;padding:.7rem .85rem;font-family:'JetBrains Mono',monospace,sans-serif;
+    font-size:.75rem;line-height:1.6;resize:vertical;outline:none;margin-bottom:.3rem}
+  .divider{border:none;border-top:1px solid var(--bd);margin:1.4rem 0}
+  .callout{border-left:3px solid var(--cyan);background:rgba(6,182,212,.07);
+           padding:.7rem 1rem;border-radius:0 8px 8px 0;font-size:.8rem;color:#a5f3fc;margin-bottom:1.2rem}
+  #toastNotif{position:fixed;bottom:1.4rem;right:1.4rem;z-index:9999;
+    background:var(--ok);color:var(--ok-t);padding:.55rem 1rem;border-radius:10px;
+    font-size:.82rem;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.45);
+    opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;pointer-events:none}
+  #toastNotif.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<h1>📄 HF Daily Papers → Short Script</h1>
+<p class="sub">Fetch today's top HuggingFace papers and generate a 13-scene script for the Short Audio Studio.</p>
+
+<div class="callout">
+  Loads the public HuggingFace daily papers API — no key required. Top 10 by upvotes become scenes 02–11.
+  Load the downloaded <code>.md</code> into <strong>quantum-computing-audio.html</strong> to narrate and record.
+</div>
+
+<div class="row">
+  <input type="date" id="datePicker">
+  <button class="btn btn-p" id="btnFetch" onclick="fetchPapers()">🔍 Fetch Papers</button>
+  <span class="status" id="fetchStatus"></span>
+</div>
+
+<div id="papersArea" class="papers"></div>
+
+<div id="genRow" class="row" style="display:none">
+  <button class="btn btn-ok" id="btnGen" onclick="generateAll()">✨ Generate Short Script + Filenames</button>
+</div>
+
+<div class="output-section" id="outputSection">
+  <hr class="divider">
+
+  <div class="out-row">
+    <span class="out-label">📝 Script (carnatic-ragas.md style)</span>
+    <button class="btn btn-s" onclick="copyOut('mdOut')">📋 Copy</button>
+    <button class="btn btn-s" onclick="dlOut('mdOut','md')">⬇ .md</button>
+  </div>
+  <textarea class="out" id="mdOut" rows="18" readonly></textarea>
+
+  <div class="out-row">
+    <span class="out-label">🖼 Image filenames (.txt)</span>
+    <button class="btn btn-s" onclick="copyOut('txtOut')">📋 Copy</button>
+    <button class="btn btn-s" onclick="dlOut('txtOut','txt')">⬇ .txt</button>
+  </div>
+  <textarea class="out" id="txtOut" rows="16" readonly></textarea>
+</div>
+
+<div id="toastNotif"></div>
+
+<script>
+// ── Defaults ───────────────────────────────────────────────────────────────
+(function () {
+  const today = new Date().toISOString().slice(0, 10);
+  const d = document.getElementById('datePicker');
+  d.value = today;
+  d.max   = today;   // prevent selecting future dates — HF has no papers yet
+})();
+
+// ── State ──────────────────────────────────────────────────────────────────
+let top10 = [];
+let _toastTimer = null;
+
+function showToast(msg, ms = 2600) {
+  const el = document.getElementById('toastNotif');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ── Fetch ──────────────────────────────────────────────────────────────────
+async function fetchPapers() {
+  const date = document.getElementById('datePicker').value;
+  if (!date) return;
+
+  const btn = document.getElementById('btnFetch');
+  const status = document.getElementById('fetchStatus');
+  btn.disabled = true;
+  status.textContent = 'Fetching…';
+  status.className = 'status';
+  document.getElementById('papersArea').innerHTML = '';
+  document.getElementById('genRow').style.display = 'none';
+  document.getElementById('outputSection').classList.remove('visible');
+
+  try {
+    const url = `https://huggingface.co/api/daily_papers?date=${date}`;
+    const res = await fetch(url);
+    if (res.status === 400 || res.status === 404) {
+      status.textContent = `No papers published for ${date} — try an earlier date (HF papers are not available for future or very recent dates).`;
+      status.className = 'status err';
+      return;
+    }
+    if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+    const data = await res.json();
+
+    if (!Array.isArray(data) || !data.length) {
+      status.textContent = 'No papers found for this date.';
+      return;
+    }
+
+    // Normalize + sort by upvotes
+    const normalized = data.map(item => {
+      const p = item.paper || item;
+      return {
+        title:    p.title   || '(no title)',
+        abstract: p.summary || p.abstract || '',
+        upvotes:  p.upvotes ?? item.upvotes ?? 0,
+        arxivId:  p.id      || '',
+        authors:  (p.authors || []).slice(0, 3).map(a => a.name || a.user?.name || '').filter(Boolean),
+      };
+    });
+
+    normalized.sort((a, b) => b.upvotes - a.upvotes);
+    top10 = normalized.slice(0, 10);
+
+    renderPapers(top10, date);
+    document.getElementById('genRow').style.display = 'flex';
+    status.textContent = `${data.length} papers found — showing top ${top10.length}.`;
+    showToast(`✓ ${data.length} papers loaded`);
+  } catch (e) {
+    status.textContent = `Error: ${e.message}`;
+    status.className = 'status err';
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function renderPapers(papers, date) {
+  const area = document.getElementById('papersArea');
+  area.innerHTML = papers.map((p, i) => `
+    <div class="card">
+      <div class="rank">#${i + 1}</div>
+      <div class="card-body">
+        <div class="card-title">${escHtml(p.title)}</div>
+        <div class="card-abstract">${escHtml(p.abstract)}</div>
+        <div class="card-meta">
+          <span class="upvote">▲ ${p.upvotes}</span>
+          ${p.authors.length ? `<span>${escHtml(p.authors.join(', '))}${p.authors.length === 3 ? ' et al.' : ''}</span>` : ''}
+          ${p.arxivId ? `<span>${escHtml(p.arxivId)}</span>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ── Generate ───────────────────────────────────────────────────────────────
+function generateAll() {
+  if (!top10.length) return;
+  const date = document.getElementById('datePicker').value;
+  document.getElementById('mdOut').value  = buildMarkdown(top10, date);
+  document.getElementById('txtOut').value = buildFilenames(top10);
+  document.getElementById('outputSection').classList.add('visible');
+  showToast('✓ Script generated!');
+  document.getElementById('outputSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Markdown builder ───────────────────────────────────────────────────────
+function buildMarkdown(papers, date) {
+  const pretty = prettyDate(date);
+  const lines = [];
+
+  lines.push(`# HuggingFace Top 10 AI Papers — ${pretty}\n`);
+
+  // 00 Hook
+  lines.push(`## Hook`);
+  lines.push(`Every day, the AI research community publishes its newest breakthroughs on HuggingFace — and thousands of engineers and researchers vote for the most important ones. On ${pretty}, these were the ten most upvoted papers in the world. From language models to computer vision, reasoning to robotics — this is the cutting edge of artificial intelligence research, distilled into ten essential ideas you need to know today.`);
+  lines.push(`> Every day, the A I research community publishes its newest breakthroughs on HuggingFace — and thousands of engineers vote for the most important ones. On ${pretty}, these were the ten most upvoted papers in the world. From language models to computer vision, reasoning to robotics — this is the cutting edge of A I research, distilled into ten ideas you need to know today.`);
+  lines.push('');
+
+  // 01 What are HF Papers
+  lines.push(`## HuggingFace Daily Papers — What and Why`);
+  lines.push(`HuggingFace is the central hub of open-source AI — hosting hundreds of thousands of models, datasets, and research demos. Its Daily Papers feature surfaces the most significant new arXiv publications each day, ranked by upvotes from the global machine learning community. Following HuggingFace Daily Papers is one of the most efficient habits any AI practitioner can build — five minutes a day keeps you current with the field. Every paper covered here is free, open access, and reproducible.`);
+  lines.push(`> HuggingFace is the central hub of open-source A I — hosting hundreds of thousands of models, datasets, and research demos. Its Daily Papers feature surfaces the most significant new publications each day, ranked by upvotes from the global machine learning community. Following HuggingFace Daily Papers is one of the most efficient habits any A I practitioner can build. Every paper covered here is free, open access, and reproducible.`);
+  lines.push('');
+
+  // 02–11 One per paper
+  papers.forEach((p, i) => {
+    const sceneTitle = `#${i + 1}: ${p.title}`;
+    const body       = buildPaperBody(p, i + 1);
+    const tts        = buildPaperTTS(p, i + 1);
+
+    lines.push(`## ${sceneTitle}`);
+    lines.push(body);
+    lines.push(`> ${tts}`);
+    lines.push('');
+  });
+
+  // 12 CTA
+  lines.push(`## Call to Action`);
+  lines.push(`AI research moves faster than any single person can track — which is exactly why HuggingFace Daily Papers exists. Bookmark huggingface.co slash papers and check it every morning. Read the abstracts of papers in your area, follow the authors on HuggingFace and X, and replicate results that matter to you. The researchers publishing here are building the tools and ideas that will define the next decade of technology. The best time to engage with this research is now — while the ideas are still forming and your contributions still matter.`);
+  lines.push(`> A I research moves faster than any single person can track — which is exactly why HuggingFace Daily Papers exists. Bookmark huggingface dot co slash papers and check it every morning. Read abstracts, follow the authors, and replicate results that matter to you. The researchers publishing here are building the ideas that will define the next decade of technology. The best time to engage with this research is now.`);
+
+  return lines.join('\n');
+}
+
+function buildPaperBody(p, rank) {
+  const sentences = splitSentences(p.abstract);
+  const excerpt   = sentences.slice(0, 3).join(' ');
+  const authStr   = p.authors.length
+    ? `By ${p.authors.join(', ')}${p.authors.length === 3 ? ' and collaborators' : ''}.`
+    : '';
+  return `Ranked number ${rank} with ${p.upvotes} upvotes. ${authStr} ${excerpt}`.trim();
+}
+
+function buildPaperTTS(p, rank) {
+  const sentences = splitSentences(p.abstract);
+  const excerpt   = cleanTTS(sentences.slice(0, 3).join(' '));
+  const authStr   = p.authors.length
+    ? `By ${p.authors.join(', ')}${p.authors.length === 3 ? ' and collaborators' : ''}.`
+    : '';
+  return `Ranked number ${rank} with ${p.upvotes} upvotes. ${authStr} ${excerpt}`.trim();
+}
+
+// ── Filenames builder ──────────────────────────────────────────────────────
+function buildFilenames(papers) {
+  const lines = ['00_hook_16x9.png', '01_hf_papers_intro_16x9.png'];
+  papers.forEach((p, i) => {
+    const slug = slugify(p.title, 28);
+    lines.push(`${String(i + 2).padStart(2, '0')}_${slug}_16x9.png`);
+  });
+  lines.push('12_cta_16x9.png');
+  return lines.join('\n');
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function splitSentences(text) {
+  if (!text) return [''];
+  // Split on sentence-ending punctuation followed by space + capital
+  return text.match(/[^.!?]+[.!?]+/g) || [text];
+}
+
+function cleanTTS(text) {
+  return text
+    // Expand common AI acronyms for TTS
+    .replace(/\bLLM(s?)\b/g, 'L-L-M$1')
+    .replace(/\bGPT\b/g, 'G-P-T')
+    .replace(/\bRAG\b/g, 'R-A-G')
+    .replace(/\bVLM(s?)\b/g, 'V-L-M$1')
+    .replace(/\bNLP\b/g, 'N-L-P')
+    .replace(/\bRLHF\b/g, 'R-L-H-F')
+    .replace(/\bSFT\b/g, 'S-F-T')
+    .replace(/\bAPI(s?)\b/g, 'A-P-I$1')
+    .replace(/\barXiv\b/gi, 'arXiv')
+    // Remove math-y tokens
+    .replace(/\$[^$]+\$/g, '')
+    .replace(/\b\d+(\.\d+)?[Bb]\b/g, m => m)   // keep "7B", "70B"
+    .replace(/%/g, ' percent')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function slugify(title, maxLen = 28) {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen)
+    .replace(/_+$/, '');
+}
+
+function prettyDate(iso) {
+  const [y, m, d] = iso.split('-');
+  const months = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+  return `${months[+m - 1]} ${+d}, ${y}`;
+}
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+
+// ── Copy / Download ────────────────────────────────────────────────────────
+function copyOut(id) {
+  const ta = document.getElementById(id);
+  navigator.clipboard.writeText(ta.value)
+    .then(() => showToast('✓ Copied!'))
+    .catch(() => { ta.select(); document.execCommand('copy'); showToast('✓ Copied!'); });
+}
+
+function dlOut(id, ext) {
+  const val  = document.getElementById(id).value;
+  const date = document.getElementById('datePicker').value;
+  const name = ext === 'md'
+    ? `hf-papers-${date}.md`
+    : `hf-papers-${date}-images.txt`;
+  const blob = new Blob([val], { type: 'text/plain' });
+  const a = Object.assign(document.createElement('a'), {
+    href: URL.createObjectURL(blob), download: name
+  });
+  a.click();
+  showToast(`✓ Downloaded ${name}`);
+}
+</script>
+</body>
+</html>
