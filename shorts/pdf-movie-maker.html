@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF → Movie Maker</title>
+<style>
+  :root {
+    --bg:#0d0d1f; --sf1:#111827; --sf2:#1e293b; --bd:#334155;
+    --t1:#f1f5f9; --t2:#94a3b8; --t3:#64748b;
+    --p:#6366f1; --p2:#4f46e5; --cyan:#06b6d4; --amber:#f59e0b;
+    --ok:#166534; --ok-t:#bbf7d0;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--t1);font-family:Inter,system-ui,sans-serif;padding:1.5rem;min-height:100vh}
+  h1{font-size:1.4rem;font-weight:800;color:var(--cyan);margin-bottom:.2rem}
+  .sub{font-size:.82rem;color:var(--t3);margin-bottom:1.4rem}
+  .callout{border-left:3px solid var(--cyan);background:rgba(6,182,212,.07);padding:.7rem 1rem;
+           border-radius:0 8px 8px 0;font-size:.8rem;color:#a5f3fc;margin-bottom:1.2rem}
+  .row{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:1rem}
+  .label{font-size:.8rem;color:var(--t2)}
+  .btn{font-family:inherit;font-size:.82rem;border-radius:8px;border:1px solid;outline:none;
+       cursor:pointer;padding:.42rem .95rem;font-weight:700;transition:all .15s}
+  .btn-p{background:var(--p);color:#fff;border-color:var(--p)}
+  .btn-p:hover{background:var(--p2)} .btn-p:disabled{opacity:.4;cursor:not-allowed}
+  .btn-s{background:var(--sf2);color:var(--t2);border-color:var(--bd)}
+  .btn-s:hover{border-color:var(--p);color:var(--t1)} .btn-s:disabled{opacity:.4;cursor:not-allowed}
+  .btn-ok{background:var(--ok);color:var(--ok-t);border-color:var(--ok)}
+  .btn-ok:hover{background:#14532d} .btn-ok:disabled{opacity:.4;cursor:not-allowed}
+  .btn-danger{background:rgba(239,68,68,.15);color:#fca5a5;border-color:rgba(239,68,68,.3)}
+  .btn-danger:hover{background:rgba(239,68,68,.25)} .btn-danger:disabled{opacity:.4;cursor:not-allowed}
+  input[type=file]{display:none}
+  input[type=range]{accent-color:var(--cyan);cursor:pointer}
+  input[type=number]{background:var(--sf2);color:var(--t1);border:1px solid var(--bd);
+    border-radius:6px;padding:.3rem .5rem;font-size:.82rem;width:60px;outline:none}
+  select{background:var(--sf2);color:var(--t1);border:1px solid var(--bd);
+         border-radius:6px;padding:.3rem .6rem;font-size:.82rem;outline:none;cursor:pointer}
+  .thumbnails{display:flex;gap:.7rem;flex-wrap:wrap;margin-bottom:1.2rem}
+  .thumb-wrap{position:relative;border:2px solid var(--bd);border-radius:8px;overflow:hidden;
+              cursor:pointer;transition:border-color .15s}
+  .thumb-wrap:hover,.thumb-wrap.active{border-color:var(--cyan)}
+  .thumb-wrap canvas{display:block;width:200px;height:auto}
+  .thumb-num{position:absolute;bottom:4px;left:6px;font-size:.7rem;font-weight:700;
+             color:#fff;background:rgba(0,0,0,.55);padding:.1rem .4rem;border-radius:4px}
+  .canvas-wrap{background:#000;border-radius:10px;overflow:hidden;display:inline-block;
+               max-width:100%;margin-bottom:1rem}
+  #previewCanvas{display:block;width:100%;max-width:800px;height:auto}
+  .rec-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;
+           animation:blink 1s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+  .rec-row{display:none;align-items:center;gap:.5rem;font-size:.82rem;color:#fca5a5}
+  .rec-row.active{display:flex}
+  .status{font-size:.8rem;color:var(--t3)}
+  .err{color:#fca5a5}
+  .section-head{font-size:.88rem;font-weight:700;color:var(--t2);margin:.9rem 0 .5rem}
+  .dl-row{display:none} .dl-row.visible{display:flex}
+  #toastNotif{position:fixed;bottom:1.4rem;right:1.4rem;z-index:9999;
+    background:var(--ok);color:var(--ok-t);padding:.55rem 1rem;border-radius:10px;
+    font-size:.82rem;font-weight:700;box-shadow:0 4px 18px rgba(0,0,0,.45);
+    opacity:0;transform:translateY(10px);transition:opacity .2s,transform .2s;pointer-events:none}
+  #toastNotif.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+<h1>🎬 PDF → Movie Maker</h1>
+<p class="sub">Render every PDF page as an animated video frame — with Ken Burns motion, crossfade transitions, and automatic watermark removal.</p>
+
+<div class="callout">
+  Uses <strong>pdf.js</strong> in the browser — no upload, no server. The "Gemini Notebook" badge is auto-erased by sampling the page background and painting over the bottom-right corner.
+</div>
+
+<!-- Load PDF -->
+<div class="row">
+  <label class="btn btn-p" title="Pick a PDF file">
+    📂 Load PDF
+    <input type="file" id="pdfInput" accept=".pdf,application/pdf" onchange="loadPDF(this)">
+  </label>
+  <span class="status" id="loadStatus">No PDF loaded</span>
+</div>
+
+<!-- Thumbnails -->
+<div class="thumbnails" id="thumbArea"></div>
+
+<!-- Settings -->
+<div id="settingsArea" style="display:none">
+  <div class="section-head">⚙️ Settings</div>
+  <div class="row">
+    <span class="label">Seconds per page:</span>
+    <input type="number" id="secPerPage" value="6" min="2" max="30">
+
+    <span class="label" style="margin-left:.5rem">Transition:</span>
+    <select id="transStyle">
+      <option value="ken-burns">Ken Burns + Fade</option>
+      <option value="fade">Fade only</option>
+      <option value="slide">Slide left</option>
+    </select>
+
+    <span class="label" style="margin-left:.5rem">Ken Burns zoom:</span>
+    <select id="kbDir">
+      <option value="in">Push in</option>
+      <option value="out">Pull out</option>
+      <option value="alt">Alternate per page</option>
+    </select>
+  </div>
+  <div class="row">
+    <span class="label">Watermark erase height (px):</span>
+    <input type="number" id="eraseH" value="42" min="0" max="120">
+    <span class="label" style="margin-left:.5rem">Erase width (px):</span>
+    <input type="number" id="eraseW" value="220" min="0" max="600">
+    <span class="label" style="font-size:.74rem;color:var(--t3)">(bottom-right corner)</span>
+  </div>
+  <div class="row">
+    <span class="label">Background music (optional):</span>
+    <label class="btn btn-s" style="cursor:pointer;font-size:.78rem">
+      🎵 Load audio
+      <input type="file" id="musicInput" accept="audio/*" onchange="loadMusic(this)">
+    </label>
+    <span id="musicName" class="status">none</span>
+    <span class="label" style="margin-left:.4rem">Vol:</span>
+    <input type="range" id="musicVol" min="0" max="1" step="0.05" value="0.4" style="width:80px">
+    <span id="musicVolLabel" class="label">40%</span>
+  </div>
+
+  <div class="section-head">🖥 Preview</div>
+  <div class="canvas-wrap">
+    <canvas id="previewCanvas" width="1920" height="1080"></canvas>
+  </div>
+  <div class="row">
+    <button class="btn btn-s" id="btnPreview" onclick="startPreview()">👁 Preview</button>
+    <button class="btn btn-danger" id="btnStopPreview" onclick="stopPreview()" disabled>⏹ Stop</button>
+  </div>
+
+  <div class="section-head">📹 Record WebM</div>
+  <div class="row">
+    <button class="btn btn-ok" id="btnRecord" onclick="startRecord()">▶ Generate &amp; Record</button>
+    <button class="btn btn-danger" id="btnStopRecord" onclick="stopRecord()" disabled>⏹ Stop</button>
+    <div class="rec-row" id="recIndicator"><span class="rec-dot"></span> Recording…</div>
+  </div>
+  <div class="row dl-row" id="dlRow">
+    <button class="btn btn-s" id="btnDl">⬇ Download WebM</button>
+    <span class="status" id="dlStatus"></span>
+  </div>
+</div>
+
+<div id="toastNotif"></div>
+
+<!-- pdf.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ──────────────────────────────────────────────────────────────────
+let pages        = [];   // OffscreenCanvas per page (with watermark removed)
+let musicBuffer  = null;
+let previewRAF   = null;
+let previewCtx2  = null;
+let previewStart = 0;
+let mediaRec     = null;
+let recRAF       = null;
+let recAudioCtx  = null;
+let _toast       = null;
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+function showToast(msg, ms=2600){
+  const el=document.getElementById('toastNotif');
+  el.textContent=msg; el.classList.add('show');
+  clearTimeout(_toast); _toast=setTimeout(()=>el.classList.remove('show'),ms);
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+document.getElementById('musicVol').oninput = function(){
+  document.getElementById('musicVolLabel').textContent = Math.round(this.value*100)+'%';
+};
+
+// ── Load PDF ───────────────────────────────────────────────────────────────
+async function loadPDF(input){
+  const file = input.files[0]; if(!file) return;
+  const st   = document.getElementById('loadStatus');
+  st.textContent = 'Loading…'; st.className = 'status';
+  pages = [];
+  document.getElementById('thumbArea').innerHTML = '';
+  document.getElementById('settingsArea').style.display = 'none';
+
+  try {
+    const ab  = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({data: ab}).promise;
+    st.textContent = `Rendering ${pdf.numPages} pages…`;
+
+    for(let i=1; i<=pdf.numPages; i++){
+      const page     = await pdf.getPage(i);
+      const viewport = page.getViewport({scale: 2});   // 2× for crisp quality
+      const oc  = new OffscreenCanvas(viewport.width, viewport.height);
+      const ctx = oc.getContext('2d');
+      await page.render({canvasContext: ctx, viewport}).promise;
+      eraseWatermark(ctx, oc.width, oc.height);
+      pages.push(oc);
+      addThumb(oc, i);
+      st.textContent = `Rendered ${i} / ${pdf.numPages}…`;
+    }
+
+    st.textContent = `✓ ${pdf.numPages} pages ready`;
+    document.getElementById('settingsArea').style.display = 'block';
+    // Draw first page on preview canvas
+    drawStill(0);
+    showToast(`✓ ${pdf.numPages} pages loaded`);
+  } catch(e){
+    st.textContent = 'Error: '+e.message; st.className='status err';
+    console.error(e);
+  }
+}
+
+function eraseWatermark(ctx, W, H){
+  const eH  = parseInt(document.getElementById('eraseH').value) || 42;
+  const eW  = parseInt(document.getElementById('eraseW').value) || 220;
+  if(!eH || !eW) return;
+
+  // Sample background colour from bottom-left (assumed clean area)
+  const sample = ctx.getImageData(10, H - eH - 2, 1, 1).data;
+  ctx.fillStyle = `rgb(${sample[0]},${sample[1]},${sample[2]})`;
+  ctx.fillRect(W - eW, H - eH, eW, eH);   // paint over bottom-right
+}
+
+function addThumb(oc, num){
+  const wrap  = document.createElement('div');
+  wrap.className = 'thumb-wrap';
+  wrap.dataset.idx = num-1;
+  const c = document.createElement('canvas');
+  c.width  = 200;
+  c.height = Math.round(200 * oc.height / oc.width);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(oc, 0, 0, c.width, c.height);
+  const label = document.createElement('span');
+  label.className = 'thumb-num'; label.textContent = num;
+  wrap.appendChild(c); wrap.appendChild(label);
+  wrap.onclick = () => drawStill(num-1);
+  document.getElementById('thumbArea').appendChild(wrap);
+}
+
+// ── Still preview ──────────────────────────────────────────────────────────
+function drawStill(idx){
+  const cv  = document.getElementById('previewCanvas');
+  const ctx = cv.getContext('2d');
+  if(!pages[idx]) return;
+  cv.width  = 1920; cv.height = 1080;
+  drawPageFit(ctx, pages[idx], 1920, 1080, 1, 0, 0);
+}
+
+// ── Core frame draw ────────────────────────────────────────────────────────
+// sp 0→1: scene progress. pageIdx: which page. kbDir: 'in'|'out'
+function drawPageFrame(ctx, W, H, pageIdx, sp, kbDir){
+  if(!pages[pageIdx]) return;
+  const img = pages[pageIdx];
+  const dir = kbDir === 'alt' ? (pageIdx % 2 === 0 ? 'in' : 'out') : kbDir;
+  const scale = dir === 'in' ? 1 + sp*0.12 : 1.12 - sp*0.12;
+  const panX  = dir === 'in' ? sp*W*0.03  : (1-sp)*W*0.03;
+  const panY  = dir === 'in' ? sp*H*0.02  : (1-sp)*H*0.02;
+  drawPageFit(ctx, img, W, H, scale, panX, panY);
+}
+
+function drawPageFit(ctx, img, W, H, scale, panX, panY){
+  // Cover-fit then apply scale + pan
+  const imgAR = img.width / img.height;
+  const canAR = W / H;
+  let dw, dh;
+  if(imgAR > canAR){ dh = H * scale; dw = dh * imgAR; }
+  else              { dw = W * scale; dh = dw / imgAR; }
+  const x = W/2 - dw/2 - panX;
+  const y = H/2 - dh/2 - panY;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,W,H);
+  ctx.drawImage(img, x, y, dw, dh);
+}
+
+function easeInOut(t){ return t<.5 ? 2*t*t : -1+(4-2*t)*t; }
+
+// ── Full frame with crossfade ──────────────────────────────────────────────
+function renderFrame(ctx, W, H, elapsed, secPerPage, transStyle, kbDir){
+  if(!pages.length) return;
+  const totalSec = pages.length * secPerPage;
+  const t        = Math.min(elapsed, totalSec - 0.001);
+  const pageF    = t / secPerPage;
+  const pageIdx  = Math.min(Math.floor(pageF), pages.length-1);
+  const sp       = pageF - Math.floor(pageF);    // 0→1 within page
+
+  const FADE = 0.25;   // fraction of page duration used for crossfade
+
+  if(transStyle === 'slide'){
+    // Slide current page out left while next slides in from right
+    if(sp > 1-FADE && pageIdx+1 < pages.length){
+      const pct = easeInOut((sp - (1-FADE)) / FADE);
+      ctx.save();
+      drawPageFit(ctx, pages[pageIdx], W, H, 1, pct*W, 0);
+      // next page coming from right
+      const img2 = pages[pageIdx+1];
+      const imgAR = img2.width/img2.height;
+      const canAR = W/H;
+      let dw, dh;
+      if(imgAR>canAR){dh=H;dw=dh*imgAR;}else{dw=W;dh=dw/imgAR;}
+      ctx.drawImage(img2, W/2-dw/2 + (1-pct)*W, H/2-dh/2, dw, dh);
+      ctx.restore();
+    } else {
+      drawPageFit(ctx, pages[pageIdx], W, H, 1, 0, 0);
+    }
+    return;
+  }
+
+  // Ken Burns or Fade
+  if(sp > 1-FADE && pageIdx+1 < pages.length){
+    const alpha = easeInOut((sp - (1-FADE)) / FADE);
+    // Draw current page underneath
+    drawPageFrame(ctx, W, H, pageIdx, sp, kbDir);
+    // Overlay next page fading in
+    const oc2 = new OffscreenCanvas(W, H);
+    const ctx2 = oc2.getContext('2d');
+    drawPageFrame(ctx2, W, H, pageIdx+1, 0, kbDir);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(oc2, 0, 0);
+    ctx.globalAlpha = 1;
+  } else {
+    drawPageFrame(ctx, W, H, pageIdx, sp, kbDir);
+  }
+}
+
+// ── Preview ────────────────────────────────────────────────────────────────
+function startPreview(){
+  if(!pages.length) return;
+  stopPreview();
+  const cv  = document.getElementById('previewCanvas');
+  cv.width=1920; cv.height=1080;
+  const ctx = cv.getContext('2d');
+  const secP= Math.max(1, parseFloat(document.getElementById('secPerPage').value)||6);
+  const tr  = document.getElementById('transStyle').value;
+  const kb  = document.getElementById('kbDir').value;
+  previewStart = performance.now();
+  document.getElementById('btnStopPreview').disabled = false;
+
+  function tick(){
+    const elapsed = (performance.now()-previewStart)/1000;
+    const total   = pages.length * secP;
+    renderFrame(ctx, 1920, 1080, elapsed % total, secP, tr, kb);
+    previewRAF = requestAnimationFrame(tick);
+  }
+  previewRAF = requestAnimationFrame(tick);
+}
+
+function stopPreview(){
+  if(previewRAF){ cancelAnimationFrame(previewRAF); previewRAF=null; }
+  document.getElementById('btnStopPreview').disabled = true;
+}
+
+// ── Music ──────────────────────────────────────────────────────────────────
+async function loadMusic(input){
+  const file = input.files[0]; if(!file) return;
+  const ab   = await file.arrayBuffer();
+  const actx = new AudioContext();
+  musicBuffer = await actx.decodeAudioData(ab);
+  await actx.close();
+  document.getElementById('musicName').textContent = file.name;
+  showToast('✓ Music loaded');
+}
+
+// ── Recording ─────────────────────────────────────────────────────────────
+async function startRecord(){
+  if(!pages.length) return;
+  stopRecord();
+
+  const cv   = document.getElementById('previewCanvas');
+  cv.width=1920; cv.height=1080;
+  const ctx  = cv.getContext('2d');
+  const secP = Math.max(1, parseFloat(document.getElementById('secPerPage').value)||6);
+  const tr   = document.getElementById('transStyle').value;
+  const kb   = document.getElementById('kbDir').value;
+  const vol  = parseFloat(document.getElementById('musicVol').value)||0.4;
+  const totalSec = pages.length * secP;
+
+  document.getElementById('btnRecord').disabled    = true;
+  document.getElementById('btnStopRecord').disabled= false;
+  document.getElementById('recIndicator').classList.add('active');
+  document.getElementById('dlRow').classList.remove('visible');
+
+  const videoStream = cv.captureStream(30);
+  let   combined    = videoStream;
+
+  if(musicBuffer){
+    recAudioCtx = new AudioContext();
+    const src   = recAudioCtx.createBufferSource();
+    src.buffer  = musicBuffer; src.loop = true;
+    const gain  = recAudioCtx.createGain();
+    gain.gain.value = vol;
+    const dest  = recAudioCtx.createMediaStreamDestination();
+    src.connect(gain); gain.connect(dest); gain.connect(recAudioCtx.destination);
+    src.start();
+    combined = new MediaStream([...videoStream.getTracks(), ...dest.stream.getTracks()]);
+  }
+
+  const mime  = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']
+                  .find(m=>MediaRecorder.isTypeSupported(m))||'video/webm';
+  const chunks= [];
+  mediaRec    = new MediaRecorder(combined, {mimeType: mime});
+  mediaRec.ondataavailable = e=>{ if(e.data.size>0) chunks.push(e.data); };
+  mediaRec.onstop = ()=>{
+    const blob = new Blob(chunks, {type: mime});
+    const btn  = document.getElementById('btnDl');
+    btn.onclick= ()=>{ const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'comic-movie.webm'}); a.click(); };
+    document.getElementById('dlRow').classList.add('visible');
+    document.getElementById('dlStatus').textContent = `${(blob.size/1e6).toFixed(1)} MB`;
+    document.getElementById('btnRecord').disabled    = false;
+    document.getElementById('btnStopRecord').disabled= true;
+    document.getElementById('recIndicator').classList.remove('active');
+    if(recAudioCtx){ recAudioCtx.close(); recAudioCtx=null; }
+    showToast('✓ Recording complete — ready to download!');
+  };
+
+  mediaRec.start(100);
+  const recStart = performance.now();
+
+  function tick(){
+    const elapsed = (performance.now()-recStart)/1000;
+    renderFrame(ctx, 1920, 1080, elapsed, secP, tr, kb);
+    if(elapsed < totalSec && mediaRec.state==='recording'){
+      recRAF = requestAnimationFrame(tick);
+    } else {
+      if(mediaRec.state==='recording') mediaRec.stop();
+    }
+  }
+  recRAF = requestAnimationFrame(tick);
+}
+
+function stopRecord(){
+  if(recRAF){ cancelAnimationFrame(recRAF); recRAF=null; }
+  if(mediaRec && mediaRec.state==='recording') mediaRec.stop();
+  if(recAudioCtx){ recAudioCtx.close(); recAudioCtx=null; }
+  document.getElementById('btnRecord').disabled     = false;
+  document.getElementById('btnStopRecord').disabled = true;
+  document.getElementById('recIndicator').classList.remove('active');
+}
+</script>
+</body>
+</html>
